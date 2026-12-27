@@ -54,7 +54,7 @@ for a,entries in profile.items():
     if a.startswith('MOVE_'): continue
     if any(re.split(r'[ !^@]',k.strip())[0] in moves for line in entries for k in line.split(',')):
         profile[a]=default.get(a,[])
-out=['# Native Input 1.3.3 for PengVIn RICO',' # Edit this file with the game closed. Running convert.py replaces it.']
+out=['# Native Input 2.0 for PengVIn RICO',' # Edit this file with the game closed. Running convert.py replaces it.']
 for a,lines in profile.items():
     out.extend(f'{a} = {v}' for v in lines)
 src=(root/'crates/rico/src/keyboard_events.rs').read_text()

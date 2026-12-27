@@ -1,8 +1,7 @@
-// Snapshot of the profile used by RICO at startup. Both reload on restart.
+// Native bindings must stay synchronized with the startup RICO profile.
 enum Shortcut {
   PANEL,
-  TRACK,
-  GYM,
+  USEPHONE,
   STEER,
   GRIP,
   PUSH,
@@ -19,15 +18,19 @@ enum Shortcut {
   FORWARD,
   BACK,
   OPENMAP,
-  RADIOKEY,
   VEHSETTINGS,
   RADIOUP,
   RADIODOWN,
   RADIOPREV,
+  RADIONEXT,
+  STATIONPREV,
+  FOOTMENU,
+  SCOPEKEY,
+  AIMKEY,
   NSHORT
 };
-static bool binds[NSHORT][256];
-static int primary[NSHORT];
+static atomic_bool binds[NSHORT][256];
+static atomic_int primary[NSHORT];
 static unsigned char relay[256];
 static atomic_bool forwarded[256], keyGrip, keySteer;
 static int vk(const char *s) {
@@ -49,10 +52,9 @@ static int vk(const char *s) {
       return 124 + i;
   return 0;
 }
-static void snapshot(void) {
+static void captureBindings(bool live) {
   const char *ids[] = {"JF_PANEL",
-                       "JF_TRACK",
-                       "JF_GYM",
+                       "INPUT_PHONE",
                        "JF_STEER",
                        "JF_GRIP",
                        "JF_PUSH",
@@ -69,16 +71,26 @@ static void snapshot(void) {
                        "MOVE_FORWARD",
                        "MOVE_BACK",
                        "INPUT_MAP",
-                       "INPUT_VEH_RADIO_WHEEL",
                        "INPUT_VEH_OPEN_VEHICLE_MENU",
                        "0x69cf4b1f",
                        "0x7e8db55c",
-                       "0xb8cf12de"};
-  memset(primary, 0, sizeof primary);
-  memset(binds, 0, sizeof binds);
-  memset(relay, 0, sizeof relay);
+                       "0xb8cf12de",
+                       "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT",
+                       "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV",
+                       "INPUT_PLAYER_MENU",
+                       "INPUT_TOGGLE_WEAPON_SCOPE",
+                       "PAD_L2"};
+  for (int i = 0; i < NSHORT; i++) {
+    if (live && strncmp(ids[i], "JF_", 3))
+      continue;
+    primary[i] = 0;
+    for (int k = 0; k < 256; k++)
+      binds[i][k] = false;
+  }
+  if (!live)
+    memset(relay, 0, sizeof relay);
   for (int r = 0; r < savedRows; r++) {
-    if (rows[r][0] == '#')
+    if (rows[r][0] == '#' || (live && strncmp(rows[r], "JF_", 3)))
       continue;
     for (int i = 0; i < NSHORT; i++)
       if (isid(rows[r], ids[i]))
@@ -91,7 +103,7 @@ static void snapshot(void) {
           }
         }
     const char *alt = strstr(rows[r], " # alt, ");
-    if (alt && !isid(rows[r], "0xb8cf12de")) {
+    if (!live && alt && !isid(rows[r], "0xb8cf12de")) {
       char code[32] = {0};
       sscanf(strstr(rows[r], " = ") + 3, "%31[^ ^!,@]", code);
       int k = vk(alt + 8);
@@ -99,6 +111,11 @@ static void snapshot(void) {
         relay[k] = vk(code);
     }
   }
+}
+static void snapshot(void) { captureBindings(false); }
+static void liveShortcuts(void) {
+  captureBindings(true);
+  keySteer = keyGrip = steering = grip = false;
 }
 static int firstBind(int i) {
   for (int k = 1; k < 256; k++)

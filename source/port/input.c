@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 // GPL-3.0-or-later. Linux input adapter for JF PC Native Controls.
 #include "pengvin_mod.h"
 #include <stdatomic.h>
@@ -13,9 +14,8 @@ static int held, turn, mapHeld;
 static atomic_int pendingPin;
 static double pinTime;
 static double left, gap;
-static void notify(const char *s) {
-  api.toast(api.ctx, (pengvin_utf8_t){(const uint8_t *)s, strlen(s)}, 2500);
-}
+static atomic_bool touchEnabled = true, phoneContext;
+static atomic_uint phoneHeld[256];
 #include "hooks.h"
 #include "map.h"
 #include <ctype.h>
@@ -51,8 +51,67 @@ static bool blockMapMovement(unsigned k, bool down) {
   mapBlocked[k] = true;
   return true;
 }
+// Send navigation directly to the paired pad, bypassing shared gameplay
+// bindings.
+static bool phoneKey(unsigned k, bool down) {
+  unsigned button = phoneHeld[k];
+  if (button) {
+    if (!down) {
+      button = atomic_exchange(&phoneHeld[k], 0);
+      if (button > 1)
+        pairedEvent(button, 11, 0.f);
+    }
+    return true;
+  }
+  if (!down || menu || !(phoneContext || phone))
+    return false;
+  switch (k) {
+  case 38:
+    button = 0x3000;
+    break;
+  case 39:
+    button = 0x3001;
+    break;
+  case 40:
+    button = 0x3002;
+    break;
+  case 37:
+    button = 0x3003;
+    break;
+  case 13:
+    button = 0x3006;
+    break;
+  case 8:
+  case 27:
+    button = 0x3005;
+    break;
+  default:
+    return false;
+  }
+  if (touchEnabled && touch)
+    phoneHeld[k] = 1;
+  else if (pairedEvent(button, 7, 1.f))
+    phoneHeld[k] = button;
+  else
+    return false;
+  return true;
+}
 static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
                 uint8_t mods) {
+  if (pickerPid && down)
+    return true;
+  if (menu && down && !repeat && (k == 0xbd || k == 0xbb)) {
+    pthread_mutex_lock(&lock);
+    panelkey(k);
+    pthread_mutex_unlock(&lock);
+    return true;
+  }
+  if (combatKey(k, down, repeat))
+    return true;
+  if (phoneKey(k, down))
+    return true;
+  if (!menu && down && binds[USEPHONE][k] && touchEnabled)
+    armed = true;
   if (blockMapMovement(k, down))
     return true;
   if (contextKey(k, down, repeat))
@@ -78,34 +137,9 @@ static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
     grip = down;
     return true;
   }
-  if (!menu && binds[GYM][k] && !(mods & PENGVIN_MOD_ALT)) {
-    if (down && !repeat) {
-      gymMode = (gymMode + 1) % 3;
-      notify(gymMode == 1   ? "Gym on"
-             : gymMode == 2 ? "Gym off"
-                            : "Gym automatic");
-    }
-    return true;
-  }
   if (!menu && gymActive && (binds[LIFT][k] || binds[PUSH][k])) {
     if (down && !repeat)
       effort = true;
-    return true;
-  }
-  if (!menu && binds[TRACK][k]) {
-    if (down && !repeat) {
-      if (touch) {
-        armed = !armed;
-        phone = false;
-        watch(false);
-      } else
-        phone = !phone;
-      menu = steering = false;
-      mx = my = click = 0;
-      notify(touch ? (armed ? "Phone touch armed" : "Phone touch off")
-                   : (phone ? "Directional fallback on"
-                            : "Directional fallback off"));
-    }
     return true;
   }
   if (!panelKey && !menu)
@@ -113,9 +147,8 @@ static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
   if (down && !repeat) {
     pthread_mutex_lock(&lock);
     if ((panelKey && !edit) || (k == 27 && !edit && !searching)) {
+      confirmAction = -1;
       menu = !menu;
-      if (menu)
-        wheelCursor(0);
       edit = searching = false;
       steering = false;
       mx = my = click = 0;
@@ -126,17 +159,21 @@ static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
   return true;
 }
 static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
+  if (pickerPid)
+    return true;
   contextPoll(b, wheel);
   mapPointerOwner(mapMouseMode() && api.input.window_focused &&
                   api.input.window_focused());
   if (!freePointer)
     sampleFreePointer(&dx, &dy, false);
   unsigned before = atomic_exchange(&previous, b), edge = b & ~before;
-  if (radioScroll(milliseconds(), wheel))
+  long radioNow = milliseconds();
+  bool radioClick = radioClicks(radioNow, b, edge);
+  if (radioScroll(radioNow, wheel) || radioClick)
     return true;
   if (!menu && wheel) {
     unsigned w = wheel > 0 ? 129 : 130;
-    if (relay[w] || binds[PANEL][w] || binds[TRACK][w] || binds[GYM][w] ||
+    if (relay[w] || binds[PANEL][w] ||
         (gymActive && (binds[PUSH][w] || binds[LIFT][w]))) {
       key(0, w, true, 0, 0);
       key(0, w, false, 0, 0);
@@ -152,8 +189,7 @@ static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
     }
     if (forwarded[124 + j])
       b &= ~bit;
-    if (!menu && (edge & bit) &&
-        (binds[PANEL][124 + j] || binds[TRACK][124 + j] || binds[GYM][124 + j]))
+    if (!menu && (edge & bit) && (binds[PANEL][124 + j]))
       return key(0, 124 + j, true, 0, 0);
   }
   if (menu) {
@@ -186,9 +222,13 @@ static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
     }
     return wheel || b == before || dx || dy;
   }
-  if (touch && (edge & 4) && !phone)
-    armed = true;
-  if (phone) {
+  if (touch && touchEnabled && !phone)
+    for (int i = 0; i < 5; i++)
+      if ((edge & (1u << i)) && binds[USEPHONE][124 + i])
+        armed = true;
+  if (!touchEnabled && phoneContext)
+    return true;
+  if (phone && touchEnabled) {
     if (edge & 2)
       click = 27;
     if (touch) {
@@ -231,11 +271,17 @@ static void change(int *old, int next) {
   *old = next && sendkey(next, true) ? next : 0;
 }
 static void reset(void) {
+  if (atomic_exchange(&scopeHeld, 0))
+    pairedEvent(0x300d, 11, 0.f);
+  phoneContext = false;
+  for (int i = 1; i < 256; i++)
+    if (phoneHeld[i])
+      phoneKey(i, false);
   mapPointerOwner(false);
-  wheelCursor(0);
   requested = 0;
-  previousUntil = 0;
-  radioStart = settingsStart = 0;
+  radioOwned = 0;
+  footStart = nextUntil = previousUntil = 0;
+  settingsStart = 0;
   for (int i = 0; i < 256; i++)
     previousOwned[i] = mapBlocked[i] = false;
   for (int i = 1; i < 256; i++)
@@ -265,8 +311,11 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
     reset();
     return;
   }
+  pollPicker();
   if (touch) {
-    bool seeing = watch(armed);
+    if (!touchEnabled)
+      armed = false;
+    bool seeing = watch(touchEnabled && (armed || phoneContext));
     if (seeing)
       timeout = 0;
     else if (armed && (timeout += dt) > (phone ? 0.12 : 4.0)) {
@@ -276,10 +325,8 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
     if (phone != seeing) {
       click = mx = my = 0;
       phone = seeing;
-      if (phone)
-        wheelCursor(0);
     }
-    if (phone && !menu) {
+    if (phone && touchEnabled && !menu) {
       int keycode = finger(0, 0, step, previous & 1, false, 0);
       if (keycode)
         click = keycode;
@@ -298,6 +345,8 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
   long now = milliseconds();
   if (now < previousUntil && radioActive(now))
     controlId(0xb8cf12de, 1.f);
+  if (now < nextUntil && radioActive(now))
+    control("INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT", 1.f);
   int axis = radioAxis;
   if (axis && !menu && !phone)
     controlId(axis > 0 ? 0x69cf4b1f : 0x7e8db55c, 1.f);
@@ -307,7 +356,7 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
     controlId(0xf742c141, x);
     controlId(0xd155cccb, y);
   }
-  bool nav = phone && !menu;
+  bool nav = phone && touchEnabled && !menu;
   int dir =
       steer(!nav && steering, nav ? 0 : atomic_exchange(&mx, 0), level * 0.1f);
   change(&turn, dir < 0   ? firstBind(LEFTKEY)
@@ -340,6 +389,7 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
   }
 }
 static void stop(uintptr_t u) {
+  stopPicker();
   reset();
   detach();
 }

@@ -346,58 +346,6 @@ static int drawTile(uintptr_t u, uint32_t id, float x, float y, float w,
   return 1;
 }
 static void destroyTile(uintptr_t u, uint32_t id) {}
-static bool cursorHidden, cursorFocus = true;
-static int cursorCalls;
-static bool cursorFocused(void) { return cursorFocus; }
-static void askHidden(uintptr_t u, bool hide) {
-  assert(u == 42 && hide != cursorHidden);
-  cursorHidden = hide;
-  cursorCalls++;
-}
-static void testWheelCursor(void) {
-  unsigned wheel = 1u << WEAPON_TAB;
-  assert(idsCtx[WEAPON_TAB] == action_id("INPUT_HUD_QUICK_SELECT_NEXT_WHEEL"));
-  api.input.window_focused = cursorFocused;
-  api.window.ctx = 42;
-  api.window.set_cursor_hidden = askHidden;
-  wheelCursor(1u << SELECT_WHEEL);
-  assert(!cursorCalls);
-  for (int i = 0; i < 3; i++) {
-    wheelCursor(wheel);
-    wheelCursor(wheel);
-    assert(cursorHidden);
-    wheelCursor(0);
-    assert(!cursorHidden);
-  }
-  assert(cursorCalls == 6);
-  wheelCursor((1u << SELECT_WHEEL) | (1u << SLOT_NEXT));
-  assert(cursorHidden);
-  menu = true;
-  wheelCursor(wheel);
-  menu = false;
-  assert(!cursorHidden);
-  phone = true;
-  wheelCursor(wheel);
-  phone = false;
-  assert(!cursorHidden);
-  wheelCursor(wheel | (1u << MAPMOVE));
-  assert(!cursorHidden);
-  radioStart = 123;
-  wheelCursor(wheel);
-  radioStart = 0;
-  assert(!cursorHidden);
-  wheelCursor(wheel | (1u << VEHACCEL));
-  assert(cursorHidden);
-  cursorFocus = false;
-  wheelCursor(wheel);
-  assert(!cursorHidden);
-  cursorFocus = true;
-  wheelCursor(wheel);
-  reset();
-  assert(!cursorHidden);
-  api = (pengvin_host_api_t){0};
-  puts("Stock wheel cursor visibility and release tests passed");
-}
 static bool copyIcon(uintptr_t addr, uint8_t *out, size_t n) {
   memcpy(out, (void *)addr, n);
   return true;
@@ -460,7 +408,6 @@ static bool mockView(unsigned button, unsigned kind, float value) {
 }
 int main() {
   testRingPrompt();
-  testWheelCursor();
   loadprofile();
   snapshot();
   assert(binds[OPENMAP]['M']);
@@ -556,22 +503,22 @@ int main() {
   changeBinding(REPLACE, "K");
   snapshot();
   assert(!binds[RADIOPREV][9] && binds[RADIOPREV]['K']);
-  radioStart = milliseconds() - 300;
+  settingsStart = milliseconds() - 300;
   assert(contextKey('K', true, 0) && contextKey('K', false, 0));
-  radioStart = 0;
+  settingsStart = 0;
   changeBinding(RESET, "");
   snapshot();
   assert(binds[RADIOPREV][9]);
   sel = 0;
   puts("Vehicle previous option, remap and release tests passed");
   assert(radioStep(1) == 1 && radioStep(-1) == -1);
-  radioStart = 1000;
+  settingsStart = 1000;
   carMenu = true;
   assert(!radioScroll(1100, 1));
   assert(radioScroll(1200, 1) && radioAxis == 1);
   assert(!radioScroll(1300, 0) && !radioAxis);
   assert(radioScroll(1400, -1) && radioAxis == -1);
-  radioStart = 0;
+  settingsStart = 0;
   assert(!radioScroll(1410, 1) && !radioAxis);
   carMenu = false;
   int standard = size;

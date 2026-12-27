@@ -23,7 +23,7 @@ fn main(){
  let p=parse_key_binds_file(&text,&[]);
  let real=|k:u32|p.condition(k).map_or(k,|c|c.0);
  let list=|id|p.keys(id).iter().copied().map(real).collect::<Vec<_>>();
- assert_eq!(list(0x16b3b441),vec![9,49,50,51,52]);
+ assert_eq!(list(0x16b3b441),vec![9]);
  assert_eq!(list(0x7bf44e8b),vec![switch]);
  assert_eq!(list(0x77e56fb3),vec![switch]);
  assert_eq!(list(0xca856cec),vec![82,use_item]);
@@ -32,8 +32,8 @@ fn main(){
  assert_eq!(list(0xb8cf12de),if text.contains("AUDIO_SELECTION_PREV = Tab if RICO_RADIO_WHEEL_OPEN"){vec![9]}else{vec![9,81]});
  assert!(p.keys(0xb8cf12de).iter().any(|k|p.condition(*k).unwrap().2.contains(&(IF_MARK|u64::from(joaat("RICO_RADIO_WHEEL_OPEN"))))));
  assert_eq!(list(0x46493f28),vec![69]);
- assert_eq!(list(0x4f86f46),vec![81]);
- assert_eq!(list(0x34f3142),vec![69]);
+ assert_eq!(list(0x4f86f46),vec![0xbd]);
+ assert_eq!(list(0x34f3142),vec![0xbb]);
  assert_eq!(list(0x7b247722),vec![71]);
  assert_eq!(list(joaat("INPUT_ENTER")),vec![70]);
  assert_eq!(list(joaat("INPUT_MAP_MENU_RIGHT")),vec![39]);

@@ -18,12 +18,14 @@ enum Context {
   SLOT_NEXT,
   SLOT_PREV,
   MAPINPUT,
+  PHONEOPEN,
   NCTX
 };
 static const uint32_t idsCtx[NCTX] = {
-    0x8fd015d8, 0x6140af6c, 0x8dddc16e, 0xc7b5340a, 0x156f7119, 0x43dbf61f,
-    0x6319db71, 0x05ca7c52, 0x9d2aea88, 0xf742c141, 0xd155cccb, 0x5b9fd4e2,
-    0x69cf4b1f, 0x7bf44e8b, 0x77e56fb3, 0xe71f89b8, 0x93d6723f, 0xe31c6a41};
+    0x8fd015d8, 0x6140af6c, 0x8dddc16e, 0xc7b5340a, 0x156f7119,
+    0x43dbf61f, 0x6319db71, 0x05ca7c52, 0x9d2aea88, 0xf742c141,
+    0xd155cccb, 0x5b9fd4e2, 0x69cf4b1f, 0x7bf44e8b, 0x77e56fb3,
+    0xe71f89b8, 0x93d6723f, 0xe31c6a41, 0x8f87bfd6};
 #define GET(a, v) read_title((a), (uint8_t *)&(v), sizeof(v))
 #define BIT(i) (1u << (i))
 static unsigned contexts(void) {
@@ -95,7 +97,8 @@ static atomic_bool moving[256];
 static const int dirs[] = {FORWARD, LEFTKEY, BACK, RIGHTKEY};
 // RICO also converts raw wheel events to station/item keys. Own the
 // notch only during a held vehicle radio menu, and pulse right-stick Y.
-static atomic_long radioStart, settingsStart;
+static atomic_long settingsStart, footStart, nextUntil;
+static atomic_uint radioOwned;
 static atomic_bool carMenu;
 static atomic_int radioAxis;
 static int radioPending;
@@ -105,8 +108,10 @@ static int radioStep(int wheel) {
   return (int)binds[RADIOUP][k] - (int)binds[RADIODOWN][k];
 }
 static bool radioActive(long now) {
-  long start = radioStart ? radioStart : settingsStart;
-  return start && now - start >= 175 && carMenu && !menu && !phone && !onMap();
+  long vehicle = settingsStart, foot = footStart;
+  return !menu && !phone && !onMap() &&
+         ((vehicle && now - vehicle >= 175 && carMenu) ||
+          (foot && now - foot >= 175));
 }
 static atomic_long previousUntil;
 static atomic_bool previousOwned[256];
@@ -124,10 +129,31 @@ static bool vehiclePrevious(unsigned k, bool down, unsigned repeat) {
   previousUntil = now + 90;
   return true;
 }
+// Mouse edges arrive separately from the keyboard callback. Keep the click
+// consumed through release even when the menu key is released first.
+static bool radioClicks(long now, unsigned buttons, unsigned edge) {
+  unsigned owned = radioOwned;
+  unsigned held = owned & buttons;
+  if (radioActive(now)) {
+    unsigned prev = buttonMask(RADIOPREV) | buttonMask(STATIONPREV);
+    unsigned next = buttonMask(RADIONEXT);
+    unsigned pressed = edge & (prev | next);
+    held |= pressed;
+    if (pressed & prev) {
+      previousUntil = now + 90;
+      nextUntil = 0;
+    } else if (pressed & next) {
+      nextUntil = now + 90;
+      previousUntil = 0;
+    }
+  }
+  radioOwned = held;
+  return owned || held;
+}
 static bool radioScroll(long now, int wheel) {
   bool active = radioActive(now);
   if (!active) {
-    previousUntil = 0;
+    nextUntil = previousUntil = 0;
     radioPending = 0;
     radioNext = 0;
   }
@@ -154,13 +180,44 @@ static bool radioScroll(long now, int wheel) {
   }
   return wheel != 0;
 }
+// RICO sight_key uses the paired right stick click when aiming on foot.
+// Match releases even if aim ends or a menu opens before key-up.
+static atomic_int scopeHeld;
+static bool combatKey(unsigned k, bool down, unsigned repeat) {
+  if (scopeHeld == (int)k && k) {
+    if (!down) {
+      pairedEvent(0x300d, 11, 0.f);
+      scopeHeld = 0;
+    }
+    return true;
+  }
+  unsigned ctx = mapContext;
+  if (!down || repeat || menu || phone || phoneContext || onMap() ||
+      gymActive || settingsStart || footStart ||
+      (ctx & (BIT(MAPMOVE) | BIT(MAPOK) | BIT(VEHACCEL))))
+    return false;
+  if (binds[SCOPEKEY][k] && playing && !scopeHeld) {
+    bool aim = !!(previous & buttonMask(AIMKEY));
+    if (!aim && api.input.is_key_down)
+      for (int j = 1; j < 256; j++)
+        if (binds[AIMKEY][j] && api.input.is_key_down(j)) {
+          aim = true;
+          break;
+        }
+    if (aim && pairedEvent(0x300d, 7, 1.f)) {
+      scopeHeld = k;
+      return true;
+    }
+  }
+  return false;
+}
 static bool contextKey(unsigned k, bool down, unsigned repeat) {
   if (vehiclePrevious(k, down, repeat))
     return true;
+  if (binds[FOOTMENU][k] && !repeat)
+    footStart = down && !menu && !phone ? milliseconds() : 0;
   if (binds[VEHSETTINGS][k] && !repeat)
     settingsStart = down && !menu && !phone ? milliseconds() : 0;
-  if (binds[RADIOKEY][k] && !repeat)
-    radioStart = down && !menu && !phone ? milliseconds() : 0;
   if (!down && atomic_exchange(&moving[k], false))
     return true;
   if (!down)
@@ -275,24 +332,6 @@ static void mapRetry(long now) {
 }
 // RICO's Weapons/Items tab also identifies the in-car wheel where
 // slot navigation is inactive. Leave pointer tracking to the stock host.
-static void wheelCursor(unsigned ctx) {
-  static pthread_mutex_t cursorLock = PTHREAD_MUTEX_INITIALIZER;
-  static bool hidden;
-  if (!api.window.set_cursor_hidden)
-    return;
-  bool wheel =
-      (ctx & BIT(WEAPON_TAB)) ||
-      ((ctx & BIT(SELECT_WHEEL)) && (ctx & (BIT(SLOT_NEXT) | BIT(SLOT_PREV))));
-  pthread_mutex_lock(&cursorLock);
-  bool want = wheel && !menu && !phone && !onMap() &&
-              !(ctx & (BIT(MAPMOVE) | BIT(MAPOK))) && !radioStart &&
-              api.input.window_focused && api.input.window_focused();
-  if (want != hidden) {
-    api.window.set_cursor_hidden(api.window.ctx, want);
-    hidden = want;
-  }
-  pthread_mutex_unlock(&cursorLock);
-}
 static void pollOnce(unsigned buttons, int wheel) {
   static long last;
   static unsigned old;
@@ -303,10 +342,13 @@ static void pollOnce(unsigned buttons, int wheel) {
     return;
   last = now;
   bool focused = api.input.window_focused && api.input.window_focused();
-  unsigned ctx = focused && !menu && !phone ? contexts() : 0;
+  unsigned ctx = focused && !menu ? contexts() : 0;
+  if (!menu)
+    phoneContext = !!(ctx & BIT(PHONEOPEN));
+  if (phone)
+    ctx = 0;
   if (!focused || menu || phone)
-    settingsStart = radioStart = 0;
-  wheelCursor(ctx);
+    footStart = settingsStart = 0;
   carMenu = !!(ctx & (BIT(VEHACCEL) | BIT(RADIOAXIS)));
   mapContext = ctx;
   playing = mapGameplay(ctx);

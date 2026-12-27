@@ -34,7 +34,6 @@
 2|Greet / Defuse|INTERACT_POS INTERACT_LOCKON_POS EMOTE_GREET
 2|Threaten / Provoke|INTERACT_NEG INTERACT_LOCKON_NEG
 2|Rob|INTERACT_LOCKON_ROB
-2|Emote wheel|OPEN_EMOTE_WHEEL
 2|Swim up|DIVE_ASCEND
 2|Inspect item|ITEM_INSPECT_ZOOM
 2|Talk|TALK
@@ -51,8 +50,6 @@
 3|Next weapon|NEXT_WEAPON SELECT_NEXT_WEAPON
 3|Previous weapon|PREV_WEAPON SELECT_PREV_WEAPON
 3|Holster weapon|TOGGLE_HOLSTER
-3|Drop weapon|DROP_WEAPON
-3|Drop ammo|DROP_AMMO
 3|Weapon wheel|OPEN_WHEEL_MENU
 4|Aim from a vehicle|VEH_CAR_AIM VEH_PASSENGER_AIM
 4|Reload in a vehicle|VEH_RELOAD
@@ -60,8 +57,6 @@
 4|Previous weapon in vehicle|VEH_SELECT_PREV_WEAPON
 4|Next weapon in vehicle|VEH_SELECT_NEXT_WEAPON
 4|Change seat|VEH_SHUFFLE
-4|Radio wheel|VEH_RADIO_WHEEL
-4|Previous station|VEH_PREV_RADIO
 4|Next track|VEH_NEXT_RADIO_TRACK
 4|Previous track|VEH_PREV_RADIO_TRACK
 4|Toggle headlights|VEH_HEADLIGHT
@@ -80,10 +75,8 @@
 6|Previous weapon in aircraft|VEH_FLY_SELECT_PREV_WEAPON
 7|Fire while parachuting|PARACHUTE_ATTACK
 7|Holster while parachuting|PARACHUTE_TOGGLE_HOLSTER
-8|Phone tracking|JF_TRACK
 8|End phone call|0xed3bb0ff 0x514cdf47
 8|Turn vehicle card page|0xe5840c9c
-9|Gym mode|JF_GYM
 9|Grip weights (hold)|JF_GRIP
 9|Push harder (tap)|JF_PUSH
 9|Hook fish|MINIGAME_FISHING_HOOK
@@ -116,8 +109,8 @@
 3|Fire weapon|ATTACK PAD_R2
 3|Melee attack (hold for heavy)|MELEE_ATTACK MELEE_ATTACK_LIGHT MELEE_ATTACK_HEAVY MELEE_GRAPPLE_ATTACK MELEE_GRAPPLE_ATTACK_LIGHT MELEE_GRAPPLE_ATTACK_HEAVY MELEE_ATTACK_COMBO MELEE_GRAPPLE_ATTACK_HOLD_ON MELEE_ATTACK_HOLD_ON
 3|Switch weapons / items|0x7bf44e8b
-3|Previous item in slot (in weapon wheel)|0x1dfc62af
-3|Next item in slot (in weapon wheel)|0x038ac8cf
+3|Next item in slot (in weapon wheel)|0x1dfc62af
+3|Previous item in slot (in weapon wheel)|0x038ac8cf
 3|Weapon info|0x2a0d44d3
 3|Use quick slot|0x2401939b 0xff9d2e42 0xa3c6d24e
 3|Use second quick slot|0xe356f3e4
@@ -173,7 +166,6 @@
 -3|Previous radial slot|RADIAL_MENU_SLOT_NAV_PREV
 -1|Show HUD|REVEAL_HUD
 -1|Change radar mode|SELECT_RADAR_MODE
--1|Multiplayer info|MULTIPLAYER_INFO
 -2|Release item|RELEASE
 -9|Right minigame action|MINIGAME_RIGHT_ACTION
 1|Menu select|CURSOR_ACCEPT FRONTEND_ACCEPT GAME_MENU_ACCEPT
@@ -188,7 +180,6 @@
 1|Open map|MAP
 -1|Controller View fallback|PAD_VIEW
 9|Lift / Gym effort|SCRIPT_RDOWN
-3|Wheel starting slots|0xac4bd4f1 0xC294BF44 0x16B3B441
 1|Map / Open locations|MAP_MENU_RIGHT
 1|Map / Close locations|0xb28245d7
 1|Map / Previous location|JF_MAP_UP

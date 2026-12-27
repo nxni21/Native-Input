@@ -33,7 +33,7 @@ def version6(text):
         s=s.replace(name+' = Tab, 1, 2, 3, 4',name+' = Tab\n'+alias+' = 1, 2, 3, 4')
     s=s.replace("INPUT_GAME_MENU_ACCEPT = Enter^","INPUT_GAME_MENU_ACCEPT = Enter")
     if '# JF_PANEL' not in s:
-        s+='# JF_PANEL = F2\n# JF_TRACK = F3\n# JF_GYM = F4\n# JF_STEER = Mouse4\n# JF_GRIP = RightClick\n# JF_PUSH = LeftClick\n'
+        s+='# JF_PANEL = F2\n# JF_STEER = Mouse4\n# JF_GRIP = RightClick\n# JF_PUSH = LeftClick\n'
     return s
 
 def update7(s):
@@ -47,5 +47,30 @@ def update7(s):
     if "JF_MAP_UP" not in s:s+="# JF_MAP_UP = ArrowUp\n# JF_MAP_DOWN = ArrowDown\n"
     return s
 
+def combat_defaults(text):
+    # Preserve row positions for 2.0 saved slots. Emote and HUD item names
+    # also exist as numeric aliases in the original conversion.
+    retired={"INPUT_DROP_WEAPON","INPUT_DROP_AMMO","0xac4bd4f1","0xC294BF44","0x16B3B441",
+             "INPUT_OPEN_EMOTE_WHEEL","0xe2b557a3","INPUT_MULTIPLAYER_INFO",
+             "INPUT_VEH_PREV_RADIO","INPUT_HUD_QUICK_SELECT_NEXT_ITEM","INPUT_HUD_QUICK_SELECT_PREV_ITEM"}
+    keys={"INPUT_SWITCH_FIRING_MODE":"N","INPUT_VEH_HEADLIGHT":"H",
+          "INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE":"Minus",
+          "INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_INCREASE":"Equals"}
+    for direction,button in (("NEXT","WheelUp"),("PREV","WheelDown")):
+        for prefix in ("INPUT_","INPUT_SELECT_"):
+            keys[prefix+direction+"_WEAPON"]=button
+    out=[]
+    for row in text.split("\n"):
+        action,_,key=row.partition(" = ")
+        if action in retired: row="# Reserved for older profiles"
+        elif action in ("INPUT_VEH_NEXT_RADIO_TRACK","INPUT_VEH_PREV_RADIO_TRACK"):
+            row="# JF off "+action+" = Unbound"
+        elif action in keys: row=action+" = "+keys[action]
+        out.append(row)
+    return "\n".join(out)
+
 def normalize(text):
-    return update7(version6(text))
+
+    text=text.replace("INPUT_VEHICLE_MELEE = F\n","INPUT_VEHICLE_MELEE = R\n")
+    text=text.replace("INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV = Q!\n","INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV = Tab if RICO_RADIO_WHEEL_OPEN\n")
+    return "\n".join(line for line in combat_defaults(update7(version6(text))).split("\n") if not line.startswith("INPUT_VEH_RADIO_WHEEL = "))

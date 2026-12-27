@@ -9,8 +9,8 @@ q=lambda x:json.dumps(x,ensure_ascii=False)
 alias=dict(zip('MoveUp MoveDown MoveLeft MoveRight RT LT A LS X Y B RB LB RS View Menu DpadUp DpadDown DpadLeft DpadRight CameraView MouseSteer GymTap BlinkerLeft BlinkerRight'.split(),
 'MOVE_FORWARD MOVE_BACK MOVE_LEFT MOVE_RIGHT PAD_R2 PAD_L2 PAD_CROSS PAD_L3 PAD_SQUARE PAD_TRIANGLE PAD_CIRCLE PAD_R1 PAD_L1 PAD_R3 PAD_VIEW PAD_OPTIONS PAD_DPAD_UP PAD_DPAD_DOWN PAD_DPAD_LEFT PAD_DPAD_RIGHT SWITCH_CAMERA JF_STEER JF_PUSH VEH_INDICATOR_LEFT VEH_INDICATOR_RIGHT'.split()))
 lines=Path('../keys.txt').read_text().replace('# JF_', 'JF_').splitlines()
-def idof(l):return l.partition(' = ')[0].removeprefix('INPUT_')
-ids=list(dict.fromkeys(idof(l) for l in lines if ' = ' in l and not l.lstrip().startswith('#')))
+def idof(l):return l.removeprefix("# JF off ").partition(' = ')[0].removeprefix('INPUT_')
+ids=list(dict.fromkeys(idof(l) for l in lines if ' = ' in l and (not l.lstrip().startswith('#') or l.startswith('# JF off '))))
 table={}
 def group(sec,name,keys,extra=0):
  for k in keys.split():
@@ -25,7 +25,7 @@ for line in Path('groups.txt').read_text().splitlines():
  if not line or line.startswith('#'):continue
  s,name,keys=line.split('|');group(abs(int(s)),name,keys,int(s.startswith('-')))
 # Internal rules prevent RICO from assigning an unbound focus chord to L3.
-for k in ("SPECIAL_ABILITY","SPECIAL_ABILITY_EXIT"):
+for k in ("SPECIAL_ABILITY","SPECIAL_ABILITY_EXIT","PAD_DPAD_UP","JF_TRACK","JF_GYM"):
  table.pop(k,None)
  if k in ids:ids.remove(k)
 for i,k in enumerate(ids):
@@ -41,11 +41,11 @@ with open('catalog.h','w') as out:
  def emit(s):print(s,file=out)
  emit('// Generated from JF settings/binds.rs, English menu.ftl and panel/keyboard.rs.\nstatic const struct definition {const char *id,*name;int section,extra;} catalog[]={')
  for k,(sec,name,extra) in sorted(table.items(),key=lambda pair:(pair[1][0],0 if pair[1][1]=="Open map" else 1 if pair[1][1].startswith("Map /") else 2)):
-  original=next(l.partition(' = ')[0] for l in lines if idof(l)==k)
+  original=next(l.removeprefix('# JF off ').partition(' = ')[0] for l in lines if idof(l)==k)
   emit('{%s,%s,%d,%d},'%(q(original),q(name),sec,extra))
  emit('};\nstatic const char *defaults[]={')
  for l in lines:
-  if ' = ' in l and not l.lstrip().startswith('#'):emit(q(l)+',')
+  if ' = ' in l and (not l.lstrip().startswith('#') or l.startswith('# JF off ')):emit(q(l)+',')
  emit('};\nstatic const struct keycap {const char *key,*mark;float x,y,w,h;} caps[]={')
  def cap(key,mark,x,y,w,h):emit('{%s,%s,%.2f,%.2f,%.2f,%.2f},'%(q(key),q(mark),x,y,w,h))
  for vk,m,x,y,w,h in re.findall(r'\((0x\w+), "([^"]+)", ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)',kb):

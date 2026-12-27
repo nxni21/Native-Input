@@ -2,6 +2,15 @@
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static char path[4096], rows[800][512], names[800][128], query[40], info[128];
 static int savedRows;
+static char startup[800][512], nextRows[800][512];
+static void liveShortcuts(void);
+static const char *body(const char *s);
+static bool restartNeeded(void) {
+  for (int r = 0; r < savedRows; r++)
+    if (strncmp(body(startup[r]), "JF_", 3) && strcmp(startup[r], rows[r]))
+      return true;
+  return false;
+}
 static int count, list[800], size, offset, sel, tab, category, px = 720,
                                                                py = 380;
 static bool edit, searching;
@@ -146,6 +155,12 @@ static void filter(void) {
   slot = 0;
   inspect(keys[sel][0]);
 }
+static bool retiredControl(const char *line) {
+  return isid(line, "INPUT_DROP_WEAPON") || isid(line, "INPUT_DROP_AMMO") ||
+         isid(line, "0xac4bd4f1") || isid(line, "0xC294BF44") ||
+         isid(line, "0x16B3B441");
+}
+static bool commit(char next[][512]);
 static void loadprofile(void) {
   if (!getenv("HOME"))
     return;
@@ -167,6 +182,26 @@ static void loadprofile(void) {
   if (!feof(f) || ferror(f))
     safe = false;
   fclose(f);
+  memcpy(startup, rows, sizeof rows);
+  // Older 2.0 profiles have five extra records. Preserve the line numbers
+  // used by local slot files while retiring the actual RICO assignments.
+  if (safe) {
+    bool migrate = false;
+    memcpy(nextRows, rows, sizeof rows);
+    for (int r = 0; r < savedRows; r++)
+      if (retiredControl(rows[r])) {
+        strcpy(nextRows[r], "# Reserved for older profiles");
+        migrate = true;
+      }
+    if (migrate) {
+      if (commit(nextRows)) {
+        memcpy(rows, nextRows, sizeof rows);
+        strcpy(info, "Restart to finish removing retired bindings.");
+      } else
+        strcpy(info, "Could not update old bindings.");
+    }
+  }
+
   memset(def, -1, sizeof def);
   for (int j = 0; j < LEN(catalog); j++) {
     const struct definition *d = catalog + j;
@@ -244,6 +279,7 @@ static bool relayRow(const char *s) {
          !strncmp(s, "PARTIAL_", 8) || strstr(s, " if ") ||
          strstr(s, " unless ") || strchr(s, '!');
 }
+static bool writeProfile(const char *dest, char next[][512]);
 static bool commit(char next[][512]) {
   FILE *old = fopen(path, "r");
   if (!old)
@@ -264,8 +300,12 @@ static bool commit(char next[][512]) {
   fclose(old);
   if (!same)
     return false;
-  char tmp[4120];
-  snprintf(tmp, sizeof tmp, "%s.XXXXXX", path);
+  return writeProfile(path, next);
+}
+static bool writeProfile(const char *dest, char next[][512]) {
+  int r;
+  char tmp[4160];
+  snprintf(tmp, sizeof tmp, "%s.XXXXXX", dest);
   int fd = mkstemp(tmp);
   if (fd < 0)
     return false;
@@ -278,11 +318,12 @@ static bool commit(char next[][512]) {
   for (r = 0; r < savedRows; r++)
     fprintf(f, "%s%s\n", !strncmp(next[r], "JF_", 3) ? "# " : "", next[r]);
   bool ok = !ferror(f);
-  ok = fclose(f) == 0 && ok && rename(tmp, path) == 0;
+  ok = fclose(f) == 0 && ok && rename(tmp, dest) == 0;
   if (!ok)
     unlink(tmp);
   return ok;
 }
+static void applyBindings(char next[][512]);
 enum operation { REPLACE, REMOVE, RESET, CLEAR };
 static void changeBinding(enum operation op, const char *k) {
   edit = false;
@@ -322,7 +363,7 @@ static void changeBinding(enum operation op, const char *k) {
   }
   if ((op == REPLACE || op == RESET) && *old)
     peer = sel == eq ? cy : sel == cy ? eq : 0;
-  static char next[800][512];
+  char (*next)[512] = nextRows;
   memcpy(next, rows, sizeof rows);
   for (int r = 0; r < savedRows; r++)
     if (owner[r] == sel || (peer && owner[r] == peer && uses(peer, k))) {
@@ -414,6 +455,9 @@ static void changeBinding(enum operation op, const char *k) {
           p++;
       }
     }
+  applyBindings(next);
+}
+static bool validBindings(char next[][512]) {
   // Validate the resulting profile including resets before replacing the file.
   static char prior[800][512];
   memcpy(prior, rows, sizeof rows);
@@ -442,12 +486,17 @@ static void changeBinding(enum operation op, const char *k) {
   refresh();
   if (clash) {
     strcpy(info, "Equip and switch tabs must use different keys.");
-    return;
+    return false;
   }
   if (conflict) {
     strcpy(info, "Movement keys need an unused key of their own.");
-    return;
+    return false;
   }
+  return true;
+}
+static void applyBindings(char next[][512]) {
+  if (!validBindings(next))
+    return;
   if (!commit(next)) {
     strcpy(info, "Profile changed or unavailable. Restart before editing.");
     return;
@@ -456,7 +505,9 @@ static void changeBinding(enum operation op, const char *k) {
   refresh();
   slot = 0;
   inspect(keys[sel][0]);
-  snprintf(info, sizeof info, "Saved %s. Restart to apply.", names[sel]);
+  liveShortcuts();
+  strcpy(info, restartNeeded() ? "Shortcuts live. Restart for PengVIn bindings."
+                               : "Bindings active now.");
 }
 static const char *label(int k) {
   static char one[2];
@@ -541,7 +592,21 @@ static const char *pointed(void) {
   }
   return "";
 }
+// PengVIn publishes the full held-key snapshot before dispatching edges.
+// Don't let an earlier modifier or mouse edge claim an OEM key press.
+static int heldSymbol(void) {
+  if (!api.input.is_key_down)
+    return 0;
+  bool minus = api.input.is_key_down(0xbd),
+       equals = api.input.is_key_down(0xbb);
+  if (minus == equals)
+    return 0;
+  return minus ? 0xbd : 0xbb;
+}
 static void panelkey(int k) {
+  if (edit && (k == 18 || k == 164 || k == 165) && heldSymbol())
+    return;
+
   if (k == 27) {
     edit = searching = false;
     *info = 0;
@@ -606,7 +671,254 @@ static void slide(int i, bool reset) {
     phone_dot(dots[dot], opacity);
   }
 }
+static int profileSlot;
+static int confirmAction = -1;
+static bool readSlot(FILE *f) {
+  for (int r = 0; r < savedRows; r++) {
+    char *s = nextRows[r];
+    if (!fgets(s, 512, f) || !strchr(s, '\n'))
+      return false;
+    s[strcspn(s, "\r\n")] = 0;
+    if (!strncmp(s, "# JF_", 5))
+      memmove(s, s + 2, strlen(s + 2) + 1);
+    if (!owner[r]) {
+      strcpy(s, rows[r]);
+      continue;
+    }
+    const char *orig = body(rows[r]), *end = strstr(orig, " = ");
+    if (!end || strncmp(orig, body(s), end - orig + 3))
+      return false;
+    const char *key = body(s) + (end - orig) + 3;
+    if (!strcspn(key, " ,^@!#"))
+      return false;
+  }
+  return fgetc(f) == EOF && !ferror(f);
+}
+static bool sharedKeysValid(const char *key) {
+  static const char *mouse[] = {"LeftClick", "RightClick", "MiddleClick",
+                                "Mouse4",    "Mouse5",     "WheelUp",
+                                "WheelDown"};
+  for (int n = 0; n < 16; n++) {
+    size_t len = strcspn(key, " ,^@!#");
+    if (!len || len >= 32)
+      return false;
+    char token[32] = {0};
+    memcpy(token, key, len);
+    bool known = false;
+    for (int i = 0; i < LEN(caps); i++)
+      known |= !strcmp(token, caps[i].key);
+    for (int i = 0; i < LEN(mouse); i++)
+      known |= !strcmp(token, mouse[i]);
+    if (!known)
+      return false;
+    const char *comma = strchr(key, ',');
+    if (!comma)
+      return true;
+    key = comma + 1;
+    while (*key == ' ')
+      key++;
+  }
+  return false;
+}
+#include <sys/stat.h>
+// A full RICO backup has comments, non-editable rules and # JF_ shortcuts.
+// Match by case-sensitive ID and occurrence; some IDs have multiple contexts.
+static bool importRow(int r, const char *line) {
+  const char *src = body(line), *eq = strstr(src, " = ");
+  if (!eq)
+    return false;
+  const char *key = eq + 3;
+  bool blank = !strcmp(key, "Unbound") && src != line;
+  if ((!blank && !sharedKeysValid(key)) ||
+      strspn(key, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567"
+                  "89_ ,!@^+#") != strlen(key) ||
+      (strchr(key, '#') && !strstr(key, " # alt, ")))
+    return false;
+  strcpy(nextRows[r], line);
+  return true;
+}
+static bool importBackup(FILE *f, bool legacy) {
+  // Do not reintroduce 1.3.3 defaults that conflict with the newer layout.
+  static const char *oldDefaults[] = {
+      "INPUT_SWITCH_FIRING_MODE = B",
+      "INPUT_VEH_HEADLIGHT = O",
+      "INPUT_VEHICLE_MELEE = F",
+      "INPUT_VEH_NEXT_RADIO_TRACK = Equals",
+      "INPUT_VEH_PREV_RADIO_TRACK = Minus",
+      "INPUT_PREV_WEAPON = WheelUp",
+      "INPUT_SELECT_PREV_WEAPON = WheelUp",
+      "INPUT_NEXT_WEAPON = WheelDown",
+      "INPUT_SELECT_NEXT_WEAPON = WheelDown",
+      "INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE = Q",
+      "INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_INCREASE = E",
+      "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV = Q!"};
+  bool seen[800] = {0};
+  char line[512];
+  while (fgets(line, sizeof line, f)) {
+    if (!strchr(line, '\n') && !feof(f))
+      return false;
+    line[strcspn(line, "\r\n")] = 0;
+    if (!strncmp(line, "# JF_", 5))
+      memmove(line, line + 2, strlen(line + 2) + 1);
+    const char *src = body(line), *eq = strstr(src, " = ");
+    if (!eq || *src == '#')
+      continue;
+    size_t n = eq - src + 3;
+    for (int r = 0; r < savedRows; r++) {
+      if (!owner[r] || strncmp(body(rows[r]), src, n))
+        continue;
+      if (seen[r])
+        continue;
+      if (!importRow(r, line))
+        return false;
+      if (legacy && def[r] >= 0)
+        for (int j = 0; j < LEN(oldDefaults); j++)
+          if (!strcmp(line, oldDefaults[j]))
+            strcpy(nextRows[r], defaults[def[r]]);
+      seen[r] = true;
+      break;
+    }
+  }
+  for (int r = 0; r < savedRows; r++)
+    if (owner[r] && !seen[r])
+      return false;
+  return !ferror(f);
+}
+// Share only editable rows. Local metadata and unlisted RICO rules stay local.
+static bool shareBindings(const char *dest, bool importing) {
+  char tmp[4160];
+  snprintf(tmp, sizeof tmp, "%s.XXXXXX", dest);
+  FILE *f;
+  if (importing) {
+    struct stat st;
+    if (stat(dest, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size > 512 * 800)
+      return false;
+    f = fopen(dest, "r");
+  } else {
+    int fd = mkstemp(tmp);
+    if (fd < 0)
+      return false;
+    f = fdopen(fd, "w");
+    if (!f) {
+      close(fd);
+      unlink(tmp);
+      return false;
+    }
+  }
+  if (!f)
+    return false;
+  const char *header = "# Native Input 2.0 bindings";
+  char line[512];
+  bool ok = true;
+  if (importing) {
+    memcpy(nextRows, rows, sizeof rows);
+    ok = fgets(line, sizeof line, f) != NULL;
+    if (ok) {
+      line[strcspn(line, "\r\n")] = 0;
+      bool legacy = !strcmp(line, "# Native Input 1.3.3 for PengVIn RICO");
+      if (legacy || !strcmp(line, "# Native Input 2.0 for PengVIn RICO")) {
+        ok = importBackup(f, legacy);
+        fclose(f);
+        return ok;
+      }
+      ok = !strcmp(line, header);
+    }
+  } else
+    fprintf(f, "%s\n", header);
+  for (int r = 0; ok && r < savedRows; r++) {
+    if (!owner[r])
+      continue;
+    if (!importing) {
+      fprintf(f, "%s\n", rows[r]);
+      continue;
+    }
+    do {
+      if (!fgets(line, sizeof line, f) || (!strchr(line, '\n') && !feof(f))) {
+        ok = false;
+        break;
+      }
+      line[strcspn(line, "\r\n")] = 0;
+    } while (retiredControl(line) || isid(line, "INPUT_MULTIPLAYER_INFO") ||
+             isid(line, "INPUT_OPEN_EMOTE_WHEEL") ||
+             isid(line, "INPUT_VEH_PREV_RADIO") || isid(line, "0xe2b557a3") ||
+             isid(line, "INPUT_HUD_QUICK_SELECT_NEXT_ITEM") ||
+             isid(line, "INPUT_HUD_QUICK_SELECT_PREV_ITEM"));
+    if (!ok)
+      break;
+    const char *orig = body(rows[r]), *end = strstr(orig, " = ");
+    if (!end || strncmp(orig, body(line), end - orig + 3)) {
+      ok = false;
+      break;
+    }
+    ok = importRow(r, line);
+  }
+  if (importing && fgetc(f) != EOF)
+    ok = false;
+  ok = ok && !ferror(f);
+  ok = fclose(f) == 0 && ok;
+  if (!importing) {
+    ok = ok && rename(tmp, dest) == 0;
+    if (!ok)
+      unlink(tmp);
+  }
+  return ok;
+}
+#include "picker.h"
+static void profileAction(int action) {
+  if (!safe || !savedRows) {
+    strcpy(info, "Active bindings unavailable.");
+    return;
+  }
+  char dest[4130];
+  snprintf(dest, sizeof dest, "%s.slot%d", path, profileSlot + 1);
+  if (action == 3 || action == 4) {
+    confirmAction = -1;
+    openPicker(action == 4);
+    return;
+  }
+  if (action != confirmAction &&
+      (action == 2 || (action == 0 && access(dest, F_OK) == 0))) {
+    confirmAction = action;
+    strcpy(info, action == 2 ? "Click Reset again to restore active defaults."
+                             : "Click Save again to overwrite this profile.");
+    return;
+  }
+  confirmAction = -1;
+  if (action == 0) {
+    snprintf(info, sizeof info,
+             writeProfile(dest, rows) ? "Profile %d saved."
+                                      : "Cannot save profile %d.",
+             profileSlot + 1);
+    return;
+  }
+  memcpy(nextRows, rows, sizeof rows);
+  if (action == 1) {
+    FILE *f = fopen(dest, "r");
+    if (!f) {
+      strcpy(info, "No saved profile in this slot.");
+      return;
+    }
+    bool ok = readSlot(f);
+    fclose(f);
+    if (!ok) {
+      strcpy(info, "Incomplete or incompatible profile.");
+      return;
+    }
+  } else {
+    for (int r = 0; r < savedRows; r++)
+      if (owner[r] && def[r] >= 0)
+        strcpy(nextRows[r], defaults[def[r]]);
+  }
+  applyBindings(nextRows);
+}
 static void settingsClick(void) {
+  if (tab == 3 && over(24, 670, 552, 28)) {
+    profileAction(clamp((px - 24) * 5 / 552, 4));
+    return;
+  }
+  confirmAction = -1;
+  if (tab == 3 && over(24, 634, 552, 28))
+    profileSlot = clamp((px - 24) / 184, 2);
   for (int i = 0; i < LEN(sliders); i++)
     if (tab == sliders[i].page && over(20, sliders[i].y + 36, 560, 34)) {
       if (px >= 498)
@@ -632,8 +944,15 @@ static void settingsClick(void) {
   }
   if (tab == 3 && over(24, 219, 552, 30))
     shiftX = shiftY = 0;
-  if (tab == 4 && over(24, 268, 552, 30))
-    gymMode = clamp((px - 24) / 184, 2);
+  if (tab == 3 && over(24, 464, 552, 30)) {
+    touchEnabled = px >= 300;
+    armed = false;
+    phone = false;
+    click = mx = my = 0;
+    watch(false);
+  }
+  if (tab == 3 && over(24, 551, 552, 30))
+    gymMode = px >= 300 ? 0 : 2;
 }
 static void pointer(int x, int y, unsigned edge, int wheel) {
   if (!(previous & 1))
@@ -654,6 +973,13 @@ static void pointer(int x, int y, unsigned edge, int wheel) {
     return;
   }
   if (edit) {
+    if (edge & 2) {
+      int symbol = heldSymbol();
+      if (symbol) {
+        panelkey(symbol);
+        return;
+      }
+    }
     const char *cap = pointed();
     if ((edge & 1) && *cap) {
       if (strncmp(cap, "Num ", 4) && strcmp(cap, "Num") && strcmp(cap, "Win") &&
@@ -693,6 +1019,8 @@ static void pointer(int x, int y, unsigned edge, int wheel) {
   if (!(edge & 3))
     return;
   searching = false;
+  if (tab != 3 || !over(24, 670, 552, 28))
+    confirmAction = -1;
   *info = 0;
   if (py < 58) {
     if (px > (tab ? 542 : 1434))
@@ -817,13 +1145,19 @@ static void words(Surface *o, int x, int y, int w, int height, const char *s,
 #define LEFT(x, y, w, h, s, c, f) words(o, x, y, w, h, s, c, f, false)
 #define MID(x, y, w, h, s, c, f) words(o, x, y, w, h, s, c, f, true)
 static const char *shortName(const char *k) {
-  static const char *pairs[][2] = {
-      {"LeftClick", "LMB"},      {"RightClick", "RMB"},
-      {"MiddleClick", "MMB"},    {"WheelUp", "Wheel Up"},
-      {"WheelDown", "Wheel Dn"}, {"ArrowUp", "Up"},
-      {"ArrowDown", "Dn"},       {"ArrowLeft", "Left"},
-      {"ArrowRight", "Right"},   {"Mouse4", "Mouse 4"},
-      {"Mouse5", "Mouse 5"}};
+  static const char *pairs[][2] = {{"LeftClick", "LMB"},
+                                   {"RightClick", "RMB"},
+                                   {"MiddleClick", "MMB"},
+                                   {"WheelUp", "Wheel Up"},
+                                   {"WheelDown", "Wheel Dn"},
+                                   {"ArrowUp", "Up"},
+                                   {"ArrowDown", "Dn"},
+                                   {"ArrowLeft", "Left"},
+                                   {"ArrowRight", "Right"},
+                                   {"Mouse4", "Mouse 4"},
+                                   {"Mouse5", "Mouse 5"},
+                                   {"Minus", "-"},
+                                   {"Equals", "="}};
   for (int i = 0; i < LEN(pairs); i++)
     if (!strcmp(k, pairs[i][0]))
       return pairs[i][1];
@@ -1085,7 +1419,7 @@ static void options(Surface *o) {
     choice(o, 460, "On", 1, 2, cursorMode);
     LEFT(24, 340, 552, 30, touch ? "PHONE TOUCH" : "DIRECTIONAL FALLBACK", MINT,
          17);
-    LEFT(24, 373, 552, 24, "Middle click opens the phone. F3 toggles tracking.",
+    LEFT(24, 373, 552, 24, "Choose touch or keyboard controls in Settings.",
          WHITE, 16);
     LEFT(24, 399, 552, 24, "Tap, drag or scroll. Right click goes back.", WHITE,
          16);
@@ -1110,21 +1444,38 @@ static void options(Surface *o) {
         WHITE, 16);
     LEFT(24, 346, 552, 25,
          "Use + for an alternate and the circular arrow to reset.", WHITE, 16);
-    LEFT(24, 372, 552, 25, "Restart the game after editing bindings.", WHITE,
-         16);
+    LEFT(24, 372, 552, 25,
+         "Add-on shortcuts apply now. PengVIn keys need a restart.", WHITE, 16);
+  }
+  if (tab == 3) {
+    caption(o, 426, "Phone touchscreen",
+            "Off uses arrows, Enter and Backspace or Esc.");
+    choice(o, 426, "Off", 0, 2, !touchEnabled);
+    choice(o, 426, "On", 1, 2, touchEnabled);
+    caption(o, 513, "Gym mouse controls",
+            "On detects workouts. Hold Grip and move up or down.");
+    choice(o, 513, "Off", 0, 2, gymMode == 2);
+    choice(o, 513, "On", 1, 2, gymMode == 0);
+    caption(o, 596, "Binding profiles",
+            "Import replaces active bindings. Saved slots stay intact.");
+    const char *slots[] = {"Profile 1", "Profile 2", "Profile 3"},
+               *actions[] = {"Save", "Load", "Reset", "Export", "Import"};
+    for (int i = 0; i < 3; i++) {
+      choice(o, 596, slots[i], i, 3, i == profileSlot);
+    }
+    for (int i = 0; i < 5; i++)
+      choice(o, 632, actions[i], i, 5, confirmAction == i && *info);
+    LEFT(24, 704, 552, 34,
+         *info             ? info
+         : restartNeeded() ? "Restart pending for PengVIn bindings."
+                           : "Select a slot to save or load bindings.",
+         MINT, 16);
   }
   if (tab == 4) {
     box(o, 12, 110, 576, 106, INK, .75);
     MID(24, 115, 552, 38, "EXPERIMENTAL", MINT, 24);
-    LEFT(24, 161, 552, 23, "Always on captures the mouse outside the gym.",
-         WHITE, 16);
-    LEFT(24, 185, 552, 23, "Automatic detects exercise controls during a set.",
-         WHITE, 16);
-    caption(o, 230, "Gym controls",
-            "Use Grip and Lift bindings to control the set.");
-    const char *modes[] = {"Automatic", "Always on", "Off"};
-    for (int j = 0; j < 3; j++)
-      choice(o, 230, modes[j], j, 3, gymMode == j);
+    LEFT(24, 161, 552, 23, "Enable gym mouse controls in Settings.", WHITE, 16);
+    LEFT(24, 185, 552, 23, "Adjust mouse travel below.", WHITE, 16);
   }
   box(o, 0, 748, 600, 52, INK, .7);
   LEFT(24, 748, 552, 52, "Panel settings last for this session.", LILAC, 16);
@@ -1184,7 +1535,7 @@ static void drawPanel(uintptr_t u, Surface *o) {
   font = 19 * z / (h > 0 ? h : 19);
   box(o, 0, 0, width, 800, 0x372450, .93);
   box(o, 0, 0, width, 58, INK, .75);
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT", WHITE, 28);
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.0", WHITE, 28);
   MID(width - 58, 0, 58, 58, "×", WHITE, 32);
   const char *tabs[] = {"KEY BINDINGS", "MOUSE / CAMERA", "STEERING",
                         "SETTINGS", "LAB"};
