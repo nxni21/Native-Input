@@ -17,12 +17,13 @@ enum Context {
   SELECT_WHEEL,
   SLOT_NEXT,
   SLOT_PREV,
+  MAPINPUT,
   NCTX
 };
 static const uint32_t idsCtx[NCTX] = {
     0x8fd015d8, 0x6140af6c, 0x8dddc16e, 0xc7b5340a, 0x156f7119, 0x43dbf61f,
     0x6319db71, 0x05ca7c52, 0x9d2aea88, 0xf742c141, 0xd155cccb, 0x5b9fd4e2,
-    0x69cf4b1f, 0x7bf44e8b, 0x77e56fb3, 0xe71f89b8, 0x93d6723f};
+    0x69cf4b1f, 0x7bf44e8b, 0x77e56fb3, 0xe71f89b8, 0x93d6723f, 0xe31c6a41};
 #define GET(a, v) read_title((a), (uint8_t *)&(v), sizeof(v))
 #define BIT(i) (1u << (i))
 static unsigned contexts(void) {
@@ -79,6 +80,16 @@ static bool pairedEvent(unsigned button, unsigned kind, float value) {
   return true;
 }
 static atomic_long requested;
+static atomic_uint mapContext;
+static bool movementKey(unsigned k) {
+  return binds[FORWARD][k] || binds[BACK][k] || binds[LEFTKEY][k] ||
+         binds[RIGHTKEY][k];
+}
+static bool mapGameplay(unsigned ctx) {
+  return (ctx & BIT(PLAY)) &&
+         !(ctx & (BIT(MAPMOVE) | BIT(MAPOK) | BIT(HOTX) | BIT(WEAPON_TAB) |
+                  BIT(SLOT_NEXT) | BIT(SLOT_PREV)));
+}
 static atomic_bool playing;
 static atomic_bool moving[256];
 static const int dirs[] = {FORWARD, LEFTKEY, BACK, RIGHTKEY};
@@ -156,9 +167,12 @@ static bool contextKey(unsigned k, bool down, unsigned repeat) {
     return false;
   if (!repeat) {
     if (!menu && !phone && playing && !onMap() && binds[OPENMAP][k]) {
-      requested = milliseconds();
-      fprintf(stderr, "JF map requested\n");
-    } else
+      long idle = 0;
+      if (!atomic_compare_exchange_strong(&requested, &idle, milliseconds()))
+        return false; // Preserve manual taps without resetting the retry timer.
+      fprintf(stderr, "JF map request key=%x context=%x\n", k,
+              (unsigned)mapContext);
+    } else if (!movementKey(k))
       requested = 0;
   }
   if (hot && !menu && !phone)
@@ -177,16 +191,87 @@ static void ringAxes(unsigned mask, float *x, float *y) {
     *y *= .70710678f;
   }
 }
-static unsigned fallback(unsigned ctx, long age, long paused) {
-  if (age < 650 || age > 1750 || ctx & (BIT(MAPMOVE) | BIT(MAPOK)))
+// Let RICO process the tap first. Alternate paired View and native INPUT_MAP.
+// Keep paired events on the input poll so release also runs during pause.
+// A press can precede or fail to produce a camera update. Only map.h owns
+// mapSeen.
+static atomic_long mapPressAt;
+static bool useView(unsigned ctx, unsigned pulse) {
+  return (ctx & BIT(MAPINPUT)) && (pulse == 1 || pulse == 3);
+}
+static unsigned mapPulse(unsigned ctx, long age) {
+  if (!mapGameplay(ctx) || age < 150 || age >= 1085)
     return 0;
-  if (ctx & BIT(PLAY))
-    return 0x300f;
-  unsigned pause = BIT(FRONTOK) | BIT(FRONTBACK) | BIT(FRONTUP) |
-                   BIT(FRONTDOWN) | BIT(CURSOROK);
-  if (paused >= 300 && ctx == pause)
-    return 0x3006;
-  return 0;
+  if (age < 235)
+    return 1;
+  if (age >= 500 && age < 585)
+    return 2;
+  return age >= 1000 ? 3 : 0;
+}
+static void mapViewPoll(unsigned ctx, long now,
+                        bool (*send)(unsigned, unsigned, float)) {
+  static long lastStart, release;
+  static unsigned lastPulse;
+  long start = requested;
+  unsigned pulse = start ? mapPulse(ctx, now - start) : 0;
+  bool eligible = useView(ctx, pulse) && !menu && !phone && !onMap() &&
+                  (mapPressAt < start || now - mapPressAt >= 350);
+  if (release) {
+    if (eligible && start == lastStart && pulse == lastPulse && now < release)
+      return;
+    send(0x300e, 11, 0.f);
+    release = 0;
+    return;
+  }
+  if (!eligible || (start == lastStart && pulse == lastPulse))
+    return;
+  lastStart = start;
+  lastPulse = pulse;
+  uint32_t source = 0;
+  if (api.title_base && api.memory.read && api.title_image_size >= 0xab7b118)
+    GET(api.title_base + 0xab7b114, source);
+  bool sent = send(0x300e, 7, 1.f);
+  if (sent)
+    release = now + 65;
+  fprintf(stderr, "JF map View retry=%u source=%x sent=%d elapsed=%ld\n", pulse,
+          source, sent, now - start);
+}
+static void mapRetry(long now) {
+  static long previousRequest;
+  static unsigned lastPulse;
+  long start = requested;
+  if (!start || menu || phone || onMap())
+    return;
+  unsigned ctx = mapContext;
+  if (!mapGameplay(ctx))
+    return;
+  static long observed;
+  static bool reported;
+  if (observed != start) {
+    observed = start;
+    reported = false;
+  }
+  if (!reported && api.natives.invoke) {
+    uint64_t args[] = {0, idsCtx[MAPINPUT]}, result[4] = {0};
+    if (api.natives.invoke(0x6A8DA5B50C5DE432ULL, args, 2, result, 4) &&
+        result[0]) {
+      fprintf(stderr, "JF map INPUT_MAP pressed elapsed=%ld context=%x\n",
+              now - start, ctx);
+      reported = true;
+      mapPressAt = now;
+    }
+  }
+  unsigned pulse = mapPulse(ctx, now - start);
+  if (!pulse || useView(ctx, pulse) || (reported && now - mapPressAt < 350))
+    return;
+  bool sent = controlId(idsCtx[MAPINPUT], 1.f);
+  if (start != previousRequest || pulse != lastPulse) {
+    fprintf(stderr,
+            "JF map retry=%u elapsed=%ld active=%d invoke=%d context=%x\n",
+            pulse, now - start, !!(ctx & BIT(MAPINPUT)), sent, ctx);
+    previousRequest = start;
+    lastPulse = pulse;
+  }
 }
 // RICO's Weapons/Items tab also identifies the in-car wheel where
 // slot navigation is inactive. Leave pointer tracking to the stock host.
@@ -209,9 +294,8 @@ static void wheelCursor(unsigned ctx) {
   pthread_mutex_unlock(&cursorLock);
 }
 static void pollOnce(unsigned buttons, int wheel) {
-  static long last, pauseAt, releaseAt, attempt;
-  static unsigned pressed, old;
-  static bool sentPause;
+  static long last;
+  static unsigned old;
   long now = milliseconds();
   if (buttons || wheel || phone || menu)
     requested = 0;
@@ -224,7 +308,8 @@ static void pollOnce(unsigned buttons, int wheel) {
     settingsStart = radioStart = 0;
   wheelCursor(ctx);
   carMenu = !!(ctx & (BIT(VEHACCEL) | BIT(RADIOAXIS)));
-  playing = !!(ctx & BIT(PLAY));
+  mapContext = ctx;
+  playing = mapGameplay(ctx);
   bool wasHot = hot;
   hot = (ctx & BIT(HOTX)) && (ctx & BIT(HOTY)) && !(ctx & BIT(MAPMOVE));
   unsigned mask = 0;
@@ -245,44 +330,18 @@ static void pollOnce(unsigned buttons, int wheel) {
     pairedEvent(0x3011, 3, y);
     old = mask;
   }
-  if (pressed && (!focused || now >= releaseAt)) {
-    pairedEvent(pressed, 11, 0);
-    pressed = 0;
-  }
+  mapViewPoll(ctx, now, pairedEvent);
   long start = requested;
-  if (start != attempt) {
-    attempt = start;
-    pauseAt = 0;
-    sentPause = false;
-  }
   if (!start)
     return;
-  if (!focused || onMap() || (ctx & (BIT(MAPMOVE) | BIT(MAPOK))) ||
-      now - start > 1750) {
-    fprintf(stderr, "JF map poll ended context=%x elapsed=%ld\n", ctx,
-            now - start);
-    requested = 0;
-    return;
-  }
-  if (playing || !(ctx & BIT(FRONTOK)))
-    pauseAt = 0;
-  else if (!pauseAt)
-    pauseAt = now;
-  unsigned code = fallback(ctx, now - start, pauseAt ? now - pauseAt : 0);
-  if (code == 0x300f && sentPause)
-    return;
-  if (code && !pressed &&
-      atomic_compare_exchange_strong(&requested, &start,
-                                     code == 0x300f ? start : 0)) {
-    if (code == 0x300f)
-      sentPause = true;
-    bool ok = pairedEvent(code, 7, 1);
-    fprintf(stderr, "JF map fallback button=%x sent=%d context=%x\n", code, ok,
-            ctx);
-    if (ok) {
-      pressed = code;
-      releaseAt = now + 100;
-    }
+  bool opened = onMap() || (ctx & (BIT(MAPMOVE) | BIT(MAPOK)));
+  if (opened || !focused || !playing || now - start >= 2000) {
+    if (atomic_compare_exchange_strong(&requested, &start, 0))
+      fprintf(stderr, "JF map %s elapsed=%ld context=%x\n",
+              opened     ? "opened"
+              : !playing ? "left gameplay"
+                         : "expired",
+              now - start, ctx);
   }
 }
 #undef GET

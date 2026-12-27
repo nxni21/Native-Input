@@ -6,7 +6,11 @@ t=$(mktemp -d)
 {
 echo 'struct Line{key:u32}
 const PARTIAL_PRESS:(&str,&str)=("PARTIAL_PRESS","Insert");'
-sed -n '175,265p;284,294p;301,303p;317,319p;437,475p;525,573p;612,695p;948,952p' "$k" |sed -E 's/tracing::warn!\(.*\)/panic!("invalid or dropped key")/'
+ranges="175,265p;284,294p;301,303p;317,319p;437,475p;525,573p;612,695p;948,952p"
+if grep -q '^fn conditions(' <(sed -n '561p' "$k");then
+ ranges="176,266p;285,295p;302,304p;318,320p;438,511p;561,609p;648,733p;986,990p;1573,1580p"
+fi
+sed -n "$ranges" "$k" |sed -E 's/tracing::warn!\(.*\)/panic!("invalid or dropped key")/'
 cat <<'RS'
 fn main(){
  let text=std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();

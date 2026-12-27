@@ -33,8 +33,28 @@ static char cue[4][24];
 #include "canvas.h"
 #include "controls.h"
 #include "context.h"
+static atomic_bool mapBlocked[256];
+static bool mapMouseMode(void) {
+  unsigned ctx = mapContext;
+  return cursorMode && !menu && !phone &&
+         (onMap() || hostMap ||
+          ((ctx & (1u << MAPMOVE)) && (ctx & (1u << MAPOK))));
+}
+static bool blockMapMovement(unsigned k, bool down) {
+  // Match releases even if F2 or the map closes before key-up.
+  if (!down)
+    return atomic_exchange(&mapBlocked[k], false);
+  if (mapBlocked[k])
+    return true;
+  if (!mapMouseMode() || !(k == 'W' || k == 'A' || k == 'S' || k == 'D'))
+    return false;
+  mapBlocked[k] = true;
+  return true;
+}
 static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
                 uint8_t mods) {
+  if (blockMapMovement(k, down))
+    return true;
   if (contextKey(k, down, repeat))
     return true;
   if ((!menu || !down) && mapKey(k, down))
@@ -107,6 +127,10 @@ static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
 }
 static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
   contextPoll(b, wheel);
+  mapPointerOwner(mapMouseMode() && api.input.window_focused &&
+                  api.input.window_focused());
+  if (!freePointer)
+    sampleFreePointer(&dx, &dy, false);
   unsigned before = atomic_exchange(&previous, b), edge = b & ~before;
   if (radioScroll(milliseconds(), wheel))
     return true;
@@ -138,7 +162,12 @@ static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
     pthread_mutex_unlock(&lock);
     return true;
   }
-  if (onMap() && !phone && cursorMode && !legend) {
+  if (mapMouseMode()) {
+    // Consume idle polls too. PengVIn uses the previous poll's consumption
+    // to decide whether to feed the next raw counts into its map stick.
+    sampleFreePointer(&dx, &dy, (edge & 1) || wheel);
+    if (legend)
+      return b == before && !wheel;
     steering = false;
     mx = 0;
     // Distinguish a waypoint click from a drag before sending accept.
@@ -155,7 +184,7 @@ static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
         pendingPin = confirm;
       return true;
     }
-    return wheel || (b == before && (dx || dy));
+    return wheel || b == before || dx || dy;
   }
   if (touch && (edge & 4) && !phone)
     armed = true;
@@ -202,11 +231,13 @@ static void change(int *old, int next) {
   *old = next && sendkey(next, true) ? next : 0;
 }
 static void reset(void) {
+  mapPointerOwner(false);
   wheelCursor(0);
+  requested = 0;
   previousUntil = 0;
   radioStart = settingsStart = 0;
   for (int i = 0; i < 256; i++)
-    previousOwned[i] = false;
+    previousOwned[i] = mapBlocked[i] = false;
   for (int i = 1; i < 256; i++)
     if (forwarded[i])
       forwardAlt(i, false);
@@ -261,6 +292,8 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
     change(&mapHeld, pin);
     pinTime = .06;
   }
+  if (ready)
+    mapRetry(milliseconds());
   liftTick(dt);
   long now = milliseconds();
   if (now < previousUntil && radioActive(now))
@@ -312,11 +345,13 @@ static void stop(uintptr_t u) {
 }
 bool pengvin_mod_entry(const pengvin_host_api_t *host,
                        pengvin_mod_callbacks_t *cb) {
-  if (!host || !cb || host->abi_version != 1 || host->size < sizeof api ||
+  if (!host || !cb || host->abi_version != 1 ||
+      host->size < offsetof(pengvin_host_api_t, http) + sizeof api.http ||
       !host->input_ext.inject_key || !host->input.window_focused ||
       !host->toast)
     return false;
-  api = *host;
+  memset(&api, 0, sizeof api);
+  memcpy(&api, host, host->size < sizeof api ? host->size : sizeof api);
   loadprofile();
   snapshot();
   for (int i = 0; i < 4; i++)

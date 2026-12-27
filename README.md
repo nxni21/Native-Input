@@ -1,46 +1,51 @@
-# JF Native Controls • Touch 1.3.3-linux.13
-PengVIn x86-64 ABI 1.6. Uses PengVIn's built-in RICO, with no TrueKeys or other companion mod required.
+# Native Input
 
-## Start here
-Install in the **Mods** tab in PengVIn launcher. This mod targets stock 0.3.1 (2aba0df3a036). Your existing keyboard profile is retained. The mod asks stock PengVIn to hide the pointer while the weapon or item wheel is active. Mouse selection still uses PengVIn's pointer tracking. A visible cursor request from another mod takes priority.
+Native Input adds keyboard and mouse controls to GTA VI on stock PengVIn. Rebind actions in-game with **F2**, use the mouse to tap and swipe on the phone, and point at locations on the map. The add-on uses PengVIn’s built-in RICO input system. It requires neither TrueKeys nor a custom launcher.
 
-- Hotwiring uses your four movement keys for the left ring, including diagonals. Move the mouse for the right ring. The pink key cluster follows movement inside the left ring and returns to center when released. During hotwiring the mod requests an empty sprite for the stock left-stick prompt. Only the pink keys are drawn, with no background. If the game signature is unsupported the stock icon remains visible.
-- The map shortcut tries normal opening first. If it stalls, the mod requests pause from gameplay and sends one paired controller confirmation when the pause actions match the recorded menu. Another key press, mouse button or scroll cancels the pending attempt. The retry expires after 1.75 seconds. The JF map messages report fallback attempts.
+**1.3.3-linux.22** · Linux x86-64 · PengVIn 0.3.3 (`868b0c82`) · Mod ABI 1.6
 
-## Trunk, wheel and map
-- F handles trunk and storage prompts. Hold Tab for Loadout. Search for Loadout to change its key together with the weapon wheel. Slots 1–4 have their own row.
-- Hold Tab and press R to switch weapons/items. E equips the selected item. Assigning either primary key to the other action swaps them.
-- Tap M to open the map or use Enter on the pause menu. F1 remains a fallback. Move the mouse to point, left drag to pan, left click to mark and scroll to zoom outdoors. The JF camera helpers require matching executable signatures. F2 → Mouse / Camera switches mouse following on or off for the session. WASD pans the map. Right opens locations, Up and Down browse them and Left closes the list. Search Map for the individual controls. Invite uses the extra option shared with other menus. A failed M shortcut can briefly show the pause menu during the retry. The regular map uses the game's cursor. Interior zoom and list hover differ from JF on Windows.
-- F enters or exits a vehicle and operates Slim Jim. G smashes the window. Search for Zombix and Adrenaline to edit the quick slots. Focus mode / Action stays on CapsLock. Toggle and Exit are absent from F2. Their internal rules require the same action to be both active and inactive so they never fire and RICO does not assign a fallback key from L3. The fresh profile switches weapon tabs with R and equips with E. The installed profile has those keys swapped.
-- Search Eat for the shared held-item binding, WAiNK IT for the scanner's Study key, and Stow for Space on context confirmations. These use shared game actions and may also affect other prompts. The held-item and stash actions are inferred and still need in-game confirmation.
+[Download jf-touch.zip](https://github.com/nxni21/Native-Input/releases/latest/download/jf-touch.zip) · [Release notes](releases/1.3.3-linux.22.md)
 
-## Vehicle radio
-Hold the radio key (X by default). Scroll up toward Vehicle and down toward On Demand. Search Radio in F2 under Vehicles. Tab moves to the previous vehicle option and E moves to the next. Search Previous option to change Tab. Q and E still control station selection and volume where supported. R toggles power and also defaults to the next tab where available. Adjust both rows if you want to move both functions. Radio power shares the non-weapon-wheel use action. Restart after saving.
+## Install or update
 
-F2 uses native pixel tiles at 1440p and 4K. Above 4096 pixels on either axis or if canvas allocation fails, it uses the host overlay.
+1. Close the game. Download **jf-touch.zip** from the release assets. The GitHub source archives require a build.
+2. In PengVIn’s **Mods** tab, install the ZIP and enable the mod. For manual installation, extract the `jf-touch` folder into your configured mods directory. You should see `<mods>/jf-touch/mod.toml` alongside `libjf.so`. Keep the folder name when updating.
+3. Enable **Keyboard and Mouse** in PengVIn. For a fresh profile, copy the included `keys.txt` to `~/.config/PengVIn/native-input/jf-touch.txt` and select it as the RICO key bindings file. Keep your existing profile if you are upgrading.
+4. Restart PengVIn and press **F2** in-game. **Ctrl+F2** opens the panel if you have changed its shortcut.
 
-## Controls
-- Move with WASD. PengVIn also uses these keys for driving. Keep the four movement keys exclusive. Aircraft yaw uses Z and C.
-- Press F2 to open the five-tab JF panel. Hover over a keyboard or mouse button to preview its actions. Click it to keep the selection. Click an action in the right column to jump to its row.
-- Settings → All actions includes specialized controls. Search also includes hidden actions. Ctrl+F2 is the recovery shortcut.
-- Click a slot to change it. Use + for an alternate, right click to remove one key, the circular arrow for defaults and X to clear a row. Scroll over +N for additional keys. Restart to apply. For single-key and conditional rules the alternate relays the primary key and can also trigger its other actions. Use an unused alternate. Clearing a row may allow a built-in host fallback.
-- Mouse / Camera adjusts phone sensitivity, dot color and opacity. Steering controls steering speed. Settings changes list visibility and panel position. LAB controls the gym. These settings last for the session.
-- Middle click opens the phone. Move the mouse to see the dot. Left click taps, hold and move to drag, use the wheel to scroll and right click to go back. F3 toggles phone tracking. Keep MiddleClick, Enter and Esc for phone, accept and cancel.
-- Hold Mouse 4 and move horizontally while driving to steer with A/D pulses.
-- Exercise controls or known prompts activate the gym automatically. Hold RMB and move up or down. PengVIn displays its original typing prompts. Tap LMB or the Lift / Gym effort key (F on the current machine, E in the fresh profile).
-- F4 remains an optional override. F2 → LAB offers Automatic, Always on and Off.
+## Map
 
-## Installation
-For a fresh install close the game, PengVIn and TrueKeys. Run python3 install.py from the distribution folder. Requires Python 3.11+, configured game and mods directories, and PengVIn's keyboard and mouse setting enabled. The installer backs up settings, enables RICO with jf-touch.txt and disables the earlier jf-controls mod. If a known TrueKeys loader is detected it offers to restore the original DLL. Leave TrueKeys disabled. To undo a fresh install run python3 install.py --restore. This restores backed-up settings, replacing any later changes. The profile is retained.
+Press **M** or **F1** once. Set the game’s View Button to Map. Under **F2 → Mouse / Camera**, enable **Use mouse cursor to move in map** to make the circle follow the pointer. This disables WASD panning only while the map is open. Turn the option off for keyboard panning.
 
-This update has also been installed directly on the development machine. Use the PengVIn LSFG shortcut there. Do not run the installer again over an existing install.
+| Action | Default input |
+| --- | --- |
+| Pan | Hold left mouse and drag |
+| Set a destination | Left click or Enter |
+| Zoom outdoors | Mouse wheel |
+| Open the location list | Right arrow |
+| Browse locations | Up and Down arrows |
+| Close the list | Left arrow |
+| Go back or exit | Esc |
 
-## Scope and verification
-Gym input uses PAD::SET_CONTROL_VALUE_NEXT_FRAME from PengVIn. Automatic prompt recognition and the game's response to pressure need live testing. The stock host still displays the typing prompt. The panel follows the downloaded JF source layout. The panel uses Cairo with condensed bold type, falling back to host text when canvases are unavailable. Some unnamed prompts use descriptive labels based on the RICO profile comments. The profile uses all 36 conditional slots in the installed RICO version. Adding more distinct conditions may drop a later shortcut. Full vehicle detection, scope smoothing and other custom minigames are outside this build. See untranslated.txt.
+**Map drag sensitivity** changes how far the map moves without affecting pointer speed. Choose 0.0 to disable dragging or 1.0 for full movement. The slider uses 0.1 steps and defaults to 0.7 each session. Use the circular arrow to reset it.
 
-Based on jfmmm's GPL JF PC Native Controls 1.3.3 at d0c7879795ae853cf8e7224a59cb2d51a32fca97. Upstream https://git.gtahub.st/jfmmm/jf-pc-native-controls
-Build and test with bash source/port/build.sh from the distribution root. Requires GCC, Cairo development headers, pkg-config, Rust stable and installed PengVIn headers. Optionally supply the matching game_scarlett_master.exe as the first argument for offline phone signature verification.
+## Customize controls
 
+![Native Input keyboard and mouse bindings](F2-preview.png)
 
-The generated action and keyboard tables are included. To regenerate them, run python3 catalog.py /path/to/jf-pc-native-controls in source/port. The generator reads the upstream English labels, binding groups and keyboard coordinates. groups.txt maps PengVIn actions to display names. specialized.txt selects the rows hidden in Standard. The profile itself is unchanged by catalog generation.
+Search for an action or select a key on the diagram to see what uses it. Click a binding to replace it, **+** to add an alternate, or **×** to clear the row. Right-click removes one binding. Open **Settings → All actions** to see specialized controls.
 
+- **Phone** — Middle-click to open, left-click to tap, drag to swipe, scroll with the wheel and right-click to go back. F3 toggles tracking.
+- **Vehicles** — Hold Mouse 4 and move horizontally to steer. Hold X for the radio menu. Scroll between categories and use Tab and E to browse vehicle options.
+- **Hotwiring** — Use the four movement keys for the left ring and the mouse for the right ring.
+- **Gym** — Hold the right mouse button and move up or down. PengVIn retains its typing prompts.
+
+## Build and test
+
+Install Rust stable, GCC, pkg-config, Cairo development headers and the PengVIn SDK headers. From the repository root run `bash source/port/build.sh`. Append the path to your game executable to verify the supported function signatures. The build produces `jf-touch/libjf.so`.
+
+For a fresh installation from a built checkout, `python3 install.py --check` previews the installer plan. The optional installer configures RICO and backs up settings. Read its prompts carefully if TrueKeys is installed.
+
+## Credits and license
+
+Linux adaptation of [jfmmm’s JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls), version 1.3.3 at `d0c7879795ae853cf8e7224a59cb2d51a32fca97`. Distributed under [GPL-3.0-or-later](LICENSE).

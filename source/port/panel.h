@@ -591,7 +591,10 @@ static struct range sliders[] = {
     {2, 110, 1, 10, 1, 5, &level, "Mouse steering speed",
      "Hold Mouse 4 to steer. Release to return to the camera."},
     {4, 301, 60, 230, 10, 120, &travel, "Mouse travel",
-     "Move up to lift and down to lower. A fast drop can release the grip."}};
+     "Move up to lift and down to lower. A fast drop can release the grip."},
+    {1, 539, 0, 10, 1, 7, &panSpeed, "Map drag sensitivity",
+     "0.0 stops dragging. 1.0 follows the full mouse movement."},
+};
 static void slide(int i, bool reset) {
   struct range *s = &sliders[i];
   int span = (s->max - s->min) / s->inc;
@@ -1056,8 +1059,11 @@ static void options(Surface *o) {
     o->rect(o->ctx, ox + (14 + amt) * z, oy + (mid - 10) * z, 20 * z, 20 * z,
             RGB(WHITE), 1, 10 * z);
     char buf[32];
-    snprintf(buf, sizeof buf, "%d%s", val,
-             s->setting == &opacityValue ? "%" : "");
+    if (s->setting == &panSpeed)
+      snprintf(buf, sizeof buf, "%d.%d", val / 10, val % 10);
+    else
+      snprintf(buf, sizeof buf, "%d%s", val,
+               s->setting == &opacityValue ? "%" : "");
     MID(424, mid - 14, 70, 28, buf, WHITE, 16);
     box(o, 500, mid - 14, 76, 28, INK, .7);
     restoreIcon(o, 538, mid, WHITE);
@@ -1074,7 +1080,7 @@ static void options(Surface *o) {
               RGB(dots[i]), 1, 10 * z);
     }
     caption(o, 460, "Use mouse cursor to move in map",
-            "Move the circle with the mouse. Drag to pan and scroll to zoom.");
+            "On disables WASD in the map. Drag to pan and scroll to zoom.");
     choice(o, 460, "Off", 0, 2, !cursorMode);
     choice(o, 460, "On", 1, 2, cursorMode);
     LEFT(24, 340, 552, 30, touch ? "PHONE TOUCH" : "DIRECTIONAL FALLBACK", MINT,

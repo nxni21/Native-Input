@@ -139,9 +139,25 @@ static bool mapKey(unsigned k, bool down) {
     api.input_ext.inject_key(api.input_ext.ctx, out, false);
     return true;
   }
+  if (down && locationHeld[k])
+    return true;
   if (!hostMap && !onMap())
     return false;
   if (down) {
+    if (binds[LOCOPEN][k] || binds[LOCCLOSE][k] || binds[LOCUP][k] ||
+        binds[LOCDOWN][k] || binds[RECENTER][k] || (k >= 37 && k <= 40))
+      requestMapCenter();
+    if (legend && binds[LOCCLOSE][k] && !binds[MAPEXIT][k]) {
+      // RICO clears LEGEND_OPEN before evaluating conditional Left.
+      // Send the configured map cancel only for the list, preserving Esc.
+      int cancel = primary[MAPEXIT];
+      if (cancel && cancel != k && api.input_ext.inject_key &&
+          api.input_ext.inject_key(api.input_ext.ctx, cancel, true)) {
+        locationHeld[k] = cancel;
+        legend = false;
+        return true;
+      }
+    }
     if (binds[LOCOPEN][k])
       legend = true;
     if (binds[LOCCLOSE][k] || binds[MAPEXIT][k])

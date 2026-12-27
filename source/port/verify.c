@@ -22,6 +22,22 @@ static uint32_t check(uintptr_t ctx, const pengvin_detour_desc_t *d,
   return 0;
 }
 static uint32_t remove_hook(uintptr_t c, uint64_t h) { return 0; }
+static bool staged, camera;
+static bool checkCall(uintptr_t ctx, uintptr_t site, uintptr_t target,
+                      pengvin_hook_callback_fn before,
+                      pengvin_hook_callback_fn after, uintptr_t user,
+                      const uint64_t *gate, bool skip) {
+  if (site == api.title_base + 0x2322ec3) {
+    assert(target == api.title_base + 0x2324020 && !before &&
+           after == mapUpdate && !skip && !camera);
+    return camera = true;
+  }
+  assert(site == api.title_base + 0x2323392 &&
+         target == api.title_base + 0x23246d0);
+  assert(before == centerMap && !after && !skip && !staged);
+  staged = true;
+  return true;
+}
 int main(int argc, char **argv) {
   FILE *f = fopen(argv[1], "rb");
   assert(f);
@@ -32,6 +48,7 @@ int main(int argc, char **argv) {
   api.title_image_size = 0x7000000;
   api.memory.read = readmem;
   api.detours.install = check;
+  api.hooks.stage_call = checkCall;
   api.detours.remove = remove_hook;
   assert(!memcmp(
       base + 0x41c94d0,
@@ -39,9 +56,9 @@ int main(int argc, char **argv) {
   puts("Pad subscriber signature OK");
   touch = install_phone();
   assert(touch && installed == 7);
-  assert(install_map() && installed == 9);
+  assert(install_map() && installed == 7 && staged && camera);
   puts("Map signatures OK");
-  assert(installRingPrompt() && installed == 10);
+  assert(installRingPrompt() && installed == 8);
   puts("Ring prompt signatures OK");
   typedef int(__attribute__((ms_abi)) * call)(int, int, int, int, int);
   call fwd = (call)(uintptr_t)entry3;

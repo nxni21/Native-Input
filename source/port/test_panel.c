@@ -82,6 +82,104 @@ static bool actionMemory(uintptr_t addr, uint8_t *out, size_t n) {
   memcpy(out, &v, n);
   return true;
 }
+static int cancelEdges;
+static bool testCancel(uintptr_t ctx, uint8_t k, bool down) {
+  assert(k == 27 && down == (cancelEdges % 2 == 0));
+  cancelEdges++;
+  return true;
+}
+static bool pointerVisible;
+static void showPointer(uintptr_t ctx, bool value) { pointerVisible = value; }
+static float pointerX = .7f;
+static bool viewPointer(uintptr_t ctx, pengvin_pointer_view_t *v) {
+  v->flags = PENGVIN_POINTER_IN_WINDOW;
+  v->x = pointerX;
+  v->y = .25f;
+  v->picture[0] = .1f;
+  v->picture[2] = .9f;
+  v->picture[3] = 1;
+  return true;
+}
+static void *hoverWorker(void *unused) {
+  // A new map worker has no previous thread-local position.
+  for (int i = 0; i < 100; i++) {
+    pos[0] = .81f;
+    pos[1] = .35f;
+    advancePointer(0, 0);
+    assert(fabsf(pos[0] - .75f) < .0001f && fabsf(pos[1] - .25f) < .0001f);
+    pengvin_regs_t r = {0};
+    centerMap(0, &r);
+    assert(r.rdx == (uintptr_t)pos);
+  }
+  return NULL;
+}
+static uint8_t __attribute__((ms_abi))
+testCast(uintptr_t view, const float *point, float plane, float *out) {
+  assert(point[0] >= 0 && point[0] <= 1 && point[1] >= 0 && point[1] <= 1);
+  out[0] = point[0] * 10000;
+  out[1] = -point[1] * 10000;
+  return 1;
+}
+static void testDrag(void) {
+  int oldTab = tab, oldX = px, oldY = py, oldW = screenW, oldH = screenH;
+  tab = 1;
+  py = 591;
+  screenW = 2000;
+  screenH = 1000;
+  for (int n = 0; n <= 10; n++) {
+    px = 24 + (396 * n + 5) / 10;
+    settingsClick();
+    assert(panSpeed == n);
+    float delta[4] = {0};
+    pos[0] = pos[1] = .5f;
+    assert(projectDrag(testCast, 1, 0, 20, 10, delta));
+    scaleDrag(delta, panSpeed);
+    assert(fabsf(delta[0] + 10 * n) < .01f && fabsf(delta[1] - 10 * n) < .01f);
+    pixelDrag(0, .01f, 20, 10, delta);
+    assert(delta[0] == -50 && delta[1] == 25);
+    pos[0] = pos[1] = .003f;
+    assert(projectDrag(testCast, 1, 0, 20, 10, delta));
+  }
+  px = 538;
+  settingsClick();
+  assert(panSpeed == 7);
+  tab = oldTab;
+  px = oldX;
+  py = oldY;
+  screenW = oldW;
+  screenH = oldH;
+  drag = 0;
+}
+static void testAbsolute(void) {
+  api.input.set_cursor_visible = showPointer;
+  api.input_more.pointer_view = viewPointer;
+  mapPointerOwner(true);
+  assert(pointerVisible);
+  for (int i = 0; i < 100; i++) {
+    int x = i % 2 ? 500 : -500, y = 200;
+    sampleFreePointer(&x, &y, false);
+    assert(x == 0 && y == 0);
+    assert(advancePointer(x, y));
+    assert(fabsf(pos[0] - .75f) < .0001f && fabsf(pos[1] - .25f) < .0001f);
+  }
+  followCursor = true;
+  pthread_t worker;
+  assert(!pthread_create(&worker, NULL, hoverWorker, NULL));
+  assert(!pthread_join(worker, NULL));
+  requestMapCenter();
+  assert(consumeMapCenter());
+  int x = 0, y = 0;
+  sampleFreePointer(&x, &y, false);
+  assert(!advancePointer(x, y));
+  pointerX = .6f;
+  sampleFreePointer(&x, &y, false);
+  assert(x < 0 && advancePointer(x, y));
+  assert(fabsf(pos[0] - .625f) < .0001f);
+  mapPointerOwner(false);
+  assert(!pointerVisible);
+  api.input.set_cursor_visible = NULL;
+  api.input_more.pointer_view = NULL;
+}
 static void exercises(void) {
   api.natives.invoke = invoke;
   api.toast = toast;
@@ -100,24 +198,70 @@ static void exercises(void) {
   assert(jf_input_v7(2) >> 16 == 0x807d);
   assert(binds[LOCOPEN][39] && binds[LOCCLOSE][37] && binds[LOCUP][38] &&
          binds[LOCDOWN][40]);
-  mapKey(39, true);
-  assert(legend);
-  mapKey(37, true);
-  assert(!legend);
-  uintptr_t regs[18] = {0};
-  regs[17] = api.title_base + 0x2323397;
-  pos[0] = .77f;
-  pos[1] = .26f;
-  followCursor = true;
-  centerMap(regs);
-  assert(regs[1] == (uintptr_t)pos);
-  regs[1] = 0;
+  api.input_ext.inject_key = testCancel;
+  assert(!mapKey(39, true) && legend);
+  assert(mapKey(37, true) && !legend);
+  assert(mapKey(37, true) && cancelEdges == 1);
+  assert(mapKey(37, false) && cancelEdges == 2);
+  assert(!mapKey(37, true) && !mapKey(27, true));
+  assert(!mapKey(39, true) && legend);
+  assert(!mapKey(27, true) && !legend && cancelEdges == 2);
+  api.input_ext.inject_key = NULL;
+  for (const char *k = "WASD"; *k; k++) {
+    assert(blockMapMovement(*k, true));
+    cursorMode = false;
+    assert(blockMapMovement(*k, false));
+    assert(!blockMapMovement(*k, true));
+    cursorMode = true;
+  }
+  assert(!blockMapMovement(39, true) && !blockMapMovement(27, true));
+  assert(!blockMapMovement('W', false));
+  menu = true;
+  assert(!blockMapMovement('A', true));
+  menu = false;
+  jf_input_v7(0);
+  assert(!blockMapMovement('S', true));
+  jf_input_v7(2);
+  pengvin_regs_t regs = {0};
+  assert(consumeMapCenter());
+  testDrag();
+  testAbsolute();
+  requestMapCenter();
+  assert(consumeMapCenter());
+  screenW = 2000;
+  screenH = 1000;
+  for (unsigned arrow = 37; arrow <= 40; arrow++) {
+    moveMapCursor(540, -240);
+    followCursor = true;
+    regs.rdx = 0;
+    centerMap(0, &regs);
+    assert(regs.rdx == (uintptr_t)pos);
+    mapMotion(60, 40, true, 1);
+    assert(!mapKey(arrow, true));
+    regs.rdx = 0;
+    centerMap(0, &regs);
+    assert(!regs.rdx && consumeMapCenter());
+    assert(pos[0] == .5f && pos[1] == .5f && !followCursor);
+    assert(!mapDX && !mapDY && !panX && !panY && !zoomSteps);
+    assert(!consumeMapCenter());
+    if (legend) {
+      mapKey(37, true);
+      assert(consumeMapCenter());
+    }
+  }
+  moveMapCursor(200, -100);
+  assert(fabsf(pos[0] - .6f) < .0001f && fabsf(pos[1] - .4f) < .0001f);
   cursorMode = false;
-  centerMap(regs);
-  assert(!regs[1]);
+  followCursor = true;
+  centerMap(0, &regs);
+  assert(!regs.rdx);
   cursorMode = true;
   jf_input_v7(0);
   mapSeen = milliseconds();
+  assert(mouse(0, 0, 0, 0, 0));
+  assert(mouse(0, 0, 20, -5, 0));
+  assert(mouse(0, 0, 0, 0, 0));
+  assert(atomic_exchange(&mapDX, 0) == 20 && atomic_exchange(&mapDY, 0) == -5);
   assert(mouse(0, 1, 0, 0, 0));
   assert(mouse(0, 1, 20, 10, 1));
   assert(mouse(0, 0, 0, 0, 0));
@@ -294,6 +438,26 @@ static void testRingPrompt(void) {
   originalDefinition = 0;
   puts("Hotwire-only W suppression and original icon restoration passed");
 }
+static unsigned mapCalls;
+static bool mapInvoke(uint64_t h, const uint64_t *args, size_t n, uint64_t *out,
+                      size_t nr) {
+  assert(args[0] == 0 && args[1] == action_id("INPUT_MAP"));
+  if (h == 0x6A8DA5B50C5DE432ULL) {
+    assert(n == 2);
+    out[0] = mapCalls > 0;
+    return true;
+  }
+  assert(h == 0x045C4FA1175DA798ULL && n == 3 && args[2] == 0x3f800000u);
+  mapCalls++;
+  return true;
+}
+static int viewEdges;
+static bool mockView(unsigned button, unsigned kind, float value) {
+  bool down = !(viewEdges++ % 2);
+  assert(button == 0x300e && kind == (down ? 7 : 11) &&
+         value == (down ? 1.f : 0.f));
+  return true;
+}
 int main() {
   testRingPrompt();
   testWheelCursor();
@@ -308,13 +472,57 @@ int main() {
     assert(!requested);
   }
   playing = false;
-  unsigned pause = (1 << FRONTOK) | (1 << FRONTBACK) | (1 << FRONTUP) |
-                   (1 << FRONTDOWN) | (1 << CURSOROK);
-  assert(!fallback(pause, 400, 340) && !fallback(pause, 800, 210));
-  assert(fallback(pause, 830, 340) == 0x3006);
-  assert(fallback(1 << PLAY, 810, 0) == 0x300f);
-  assert(!fallback(pause | (1 << MAPMOVE), 800, 400) &&
-         !fallback(pause, 2100, 400));
+  assert(idsCtx[MAPINPUT] == action_id("INPUT_MAP"));
+  unsigned play = 0x1f9, pause = 0x1d8, opened = 0x126;
+  assert(!mapPulse(play, 400) && mapPulse(play, 155) == 1 &&
+         mapPulse(play, 515) == 2 && mapPulse(play, 1005) == 3);
+  assert(!mapPulse(play, 600) && !mapPulse(play, 2000));
+  for (long ms = 0; ms < 2100; ms++) {
+    assert(!mapPulse(pause, ms) && !mapPulse(opened, ms));
+  }
+  playing = true;
+  mapContext = play;
+  assert(!contextKey('M', true, 0));
+  long begin = requested;
+  assert(begin && !contextKey(112, true, 0) && requested == begin);
+  assert(!contextKey('W', true, 0) && requested == begin);
+  contextKey(27, true, 0);
+  assert(!requested);
+  api.natives.invoke = mapInvoke;
+  requested = 10000;
+  unsigned active = play | (1u << MAPINPUT);
+  mapViewPoll(active, 10151, mockView);
+  mapViewPoll(active, 10175, mockView);
+  assert(viewEdges == 1);
+  mapViewPoll(opened, 10190, mockView);
+  mapViewPoll(active, 10510, mockView);
+  assert(viewEdges == 2);
+  mapViewPoll(active, 11001, mockView);
+  requested = 0;
+  mapViewPoll(active, 11017, mockView);
+  assert(viewEdges == 4);
+  requested = 20000;
+  mapContext = play;
+  mapRetry(20400);
+  mapRetry(20510);
+  mapRetry(20600);
+  assert(mapPressAt == 20600 && mapSeen == 0 && !onMap());
+  mapViewPoll(active, 21010, mockView);
+  assert(viewEdges == 5);
+  mapSeen = milliseconds();
+  mapViewPoll(active, 21030, mockView);
+  assert(viewEdges == 6 && onMap());
+  mapSeen = 0;
+  mapContext = pause;
+  mapRetry(21040);
+  mapContext = opened;
+  mapRetry(21510);
+  assert(mapCalls == 1);
+  requested = 0;
+  api.natives.invoke = NULL;
+  playing = false;
+  mapContext = 0;
+  puts("0.3.3 map context replay, WASD, F1 and cancel passed");
   {
     float x, y;
     for (int i = 0; i < 4; i++) {
