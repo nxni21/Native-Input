@@ -1,6 +1,7 @@
 1|Pause|PAD_OPTIONS
 1|First / Third person|SWITCH_CAMERA
-1|Context action / Interact|CONTEXT LOOT LOOT2 CONTEXT_Y INTERACT_LOCKON_Y MINIGAME_ACTION
+1|Context action / Interact|CONTEXT LOOT LOOT2 CONTEXT_Y INTERACT_LOCKON_Y
+1|Vault keypad / Enter digit|MINIGAME_ACTION
 1|Focus|FOCUS_CAM FOCUS_CAM_HOLD
 1|Lock onto a person|INTERACT_LOCKON
 1|Map|MAP
@@ -75,6 +76,7 @@
 6|Previous weapon in aircraft|VEH_FLY_SELECT_PREV_WEAPON
 7|Fire while parachuting|PARACHUTE_ATTACK
 7|Holster while parachuting|PARACHUTE_TOGGLE_HOLSTER
+8|Phone back / Exit|JF_PHONE_BACK
 8|End phone call|0xed3bb0ff 0x514cdf47
 8|Turn vehicle card page|0xe5840c9c
 9|Grip weights (hold)|JF_GRIP

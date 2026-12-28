@@ -22,6 +22,8 @@ enum Context {
   GAMEUP,
   SHUTTER,
   VIEWENTER,
+  PHONE_AVAILABLE,
+  MINI_ACTION, MINI_QUIT, CONTEXT_ACTION,
   NCTX
 };
 static const uint32_t idsCtx[NCTX] = {
@@ -29,7 +31,7 @@ static const uint32_t idsCtx[NCTX] = {
     0x43dbf61f, 0x6319db71, 0x05ca7c52, 0x9d2aea88, 0xf742c141,
     0xd155cccb, 0x5b9fd4e2, 0x69cf4b1f, 0x7bf44e8b, 0x77e56fb3,
     0xe71f89b8, 0x93d6723f, 0xe31c6a41, 0x8f87bfd6, 0x911cb09e,
-    0x1f65ae1c, 0x5e2d66cd};
+    0x1f65ae1c, 0x5e2d66cd, 0x4cf871d0, 0xaabdb7de, 0xe9094ba0, 0xb73bca77};
 #define GET(a, v) read_title((a), (uint8_t *)&(v), sizeof(v))
 #define BIT(i) (1u << (i))
 // Match JF phone_out. Zoom and the painted phone layer can outlive

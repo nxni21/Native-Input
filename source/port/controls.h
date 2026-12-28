@@ -2,6 +2,7 @@
 enum Shortcut {
   PANEL,
   USEPHONE,
+  PHONEBACK,
   STEER,
   GRIP,
   PUSH,
@@ -27,9 +28,10 @@ enum Shortcut {
   FOOTMENU,
   SCOPEKEY,
   AIMKEY,
-  HORNKEY, BOOSTKEY,
+  HORNKEY, BOOSTKEY, DIGITKEY, INTERACTKEY,
   NSHORT
 };
+static atomic_bool assignedJ, assignedL;
 static atomic_bool binds[NSHORT][256];
 static atomic_int primary[NSHORT];
 static unsigned char relay[256];
@@ -54,8 +56,16 @@ static int vk(const char *s) {
   return 0;
 }
 static void captureBindings(bool live) {
+  bool usesJ = false, usesL = false;
+  for (int i = 1; i <= count; i++) {
+    usesJ |= uses(i, "J");
+    usesL |= uses(i, "L");
+  }
+  assignedJ = usesJ;
+  assignedL = usesL;
   const char *ids[] = {"JF_PANEL",
                        "INPUT_PHONE",
+                       "JF_PHONE_BACK",
                        "JF_STEER",
                        "JF_GRIP",
                        "JF_PUSH",
@@ -80,7 +90,8 @@ static void captureBindings(bool live) {
                        "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV",
                        "INPUT_PLAYER_MENU",
                        "INPUT_TOGGLE_WEAPON_SCOPE",
-                       "PAD_L2", "INPUT_VEH_HORN", "INPUT_VEH_CAR_BOOST"};
+                       "PAD_L2", "INPUT_VEH_HORN", "INPUT_VEH_CAR_BOOST",
+                       "INPUT_MINIGAME_ACTION", "INPUT_CONTEXT"};
   for (int i = 0; i < NSHORT; i++) {
     if (live && strncmp(ids[i], "JF_", 3))
       continue;

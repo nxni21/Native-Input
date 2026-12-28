@@ -20,6 +20,7 @@ static int __attribute__((ms_abi)) original(int a, int b, int c, int d, int e) {
 }
 static uint32_t check(uintptr_t ctx, const pengvin_detour_desc_t *d,
                       uint64_t *h) {
+  assert(d->target != api.title_base + 0x530d5e0);
   assert(!memcmp((void *)d->target, d->expected, d->expected_len));
   *d->out_original = (uintptr_t)original;
   return 0;
@@ -57,11 +58,13 @@ int main(int argc, char **argv) {
       base + 0x41c94d0,
       "\x56\x57\x53\x48\x83\xec\x20\x48\x8d\x71\x08\x48\x89\xcb\x48\x89", 16));
   puts("Pad subscriber signature OK");
+  // Simulate another mod having already detoured the shared paint pass.
+  base[0x530d5e0] = 0xe9;
   touch = install_phone();
-  assert(touch && installed == 7);
-  assert(install_map() && installed == 7 && staged && camera);
+  assert(touch && installed == 6);
+  assert(install_map() && installed == 6 && staged && camera);
   puts("Map signatures OK");
-  assert(installRingPrompt() && installed == 8);
+  assert(installRingPrompt() && installed == 7);
   puts("Ring prompt signatures OK");
   typedef int(__attribute__((ms_abi)) * call)(int, int, int, int, int);
   call fwd = (call)(uintptr_t)entry3;

@@ -47,9 +47,6 @@ const AGAIN_US: [u64; 4] = [0, 60_000, 200_000, 450_000];
 /// In a widget's flags (`+0x148`): it has nothing of its own to draw. The title sets it for empty layers, gives
 /// them nothing to draw on and drops what [`INVALIDATE`] asks; it clears it like this for those that do draw.
 const DRAWS_NOTHING: u32 = 1;
-/// `(screens)`, each frame: paints the widgets marked. Their count is at `+0x12e4` and the widgets at `+0x12e8`,
-/// each at its own index (`+0x130`).
-const PAINT_PASS: usize = 0x0530_d5e0;
 /// `(controller, &point)`: selects the item of its list whose centre is nearest to the point (in the phone's
 /// units), and makes the list its screen's. The title's own, for the arrows out of one list into another.
 const SELECT_NEAREST: usize = 0x0232_ed00;
@@ -155,7 +152,6 @@ const MOST_WIDGETS: usize = 4000;
 /// Here nothing is under way in their tree yet.
 const SCREENS_UPDATE: usize = 0x0530_d380;
 const SCREENS_UPDATE_PROLOGUE: [u8; 8] = [0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec, 0x38];
-const PAINT_PASS_PROLOGUE: [u8; 7] = [0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x20];
 /// `(widget, parts)`, for each widget marked; its painter is at `+0xc8`.
 const PAINT: usize = 0x0059_13a0;
 const PAINT_PROLOGUE: [u8; 5] = [0x41, 0x56, 0x56, 0x57, 0x53];
@@ -742,14 +738,6 @@ pub fn lift() {
     }
 }
 
-/// The screens `rcx` are about to be painted, each frame.
-unsafe extern "win64" fn before_paint_pass(regs: *mut Regs) {
-    if OUT.load(Ordering::Relaxed) {
-        // SAFETY: `callhook`'s saved registers.
-        look(BASE.load(Ordering::Acquire), unsafe { (*regs).rcx });
-    }
-}
-
 /// The screens `rcx` are about to be updated (`r8`: what of it), each frame.
 unsafe extern "win64" fn before_update(regs: *mut Regs) {
     // SAFETY: `callhook`'s saved registers.
@@ -760,6 +748,9 @@ unsafe extern "win64" fn before_update(regs: *mut Regs) {
         point(base, regs.rcx);
         roll(base, regs.rcx);
         refill(base, regs.rcx);
+        // Refresh the phone after input, while the widget tree is stable.
+        // Leave the shared paint pass available to other mods.
+        look(base, regs.rcx);
     }
 }
 
@@ -769,8 +760,7 @@ fn on_screens(screens: u64, w: u64) -> bool {
     index < u32_at(screens + 0x12e4) && u64_at(u64_at(screens + 0x12e8) + u64::from(index) * 8) == w
 }
 
-/// On the thread that paints `screens`, just before it does: if they are the phone's, looks where the selection
-/// is, and has the dot drawn again if it is elsewhere.
+/// Refresh the phone selection and invalidate its dot before layout and paint.
 fn look(base: usize, screens: u64) {
     let now = now_us();
     let focus = {
@@ -2071,12 +2061,11 @@ pub(super) unsafe fn install(base: usize) -> bool {
             return false;
         }
     }
-    let hooks: [(usize, &[u8], unsafe extern "win64" fn(*mut Regs)); 7] = [
+    let hooks: [(usize, &[u8], unsafe extern "win64" fn(*mut Regs)); 6] = [
         // Behind its first pushes: the launchers' own menu mouse compares those and gives up if they are changed.
         (FWUI_CTRL_SET_TARGET + FWUI_CTRL_SET_TARGET_PROLOGUE.len(), &[0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec, 0x38], on_target),
         (FOCUS_WIDGET, &FOCUS_WIDGET_PROLOGUE, on_widget),
         (PAINT, &PAINT_PROLOGUE, before_paint),
-        (PAINT_PASS, &PAINT_PASS_PROLOGUE, before_paint_pass),
         (SCREENS_UPDATE, &SCREENS_UPDATE_PROLOGUE, before_update),
         (SHOW_ITEM, &SHOW_ITEM_PROLOGUE, on_show_item),
         (SHOW_PART, &SHOW_PART_PROLOGUE, on_show_part),

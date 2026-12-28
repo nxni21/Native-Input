@@ -33,7 +33,7 @@ static const struct definition {const char *id,*name;int section,extra;} catalog
 {"INPUT_CONTEXT_Y","Context action / Interact",1,0},
 {"INPUT_INTERACT_LOCKON_Y","Context action / Interact",1,0},
 {"INPUT_SHOP_BUY","Buy",1,1},
-{"INPUT_MINIGAME_ACTION","Context action / Interact",1,0},
+{"INPUT_MINIGAME_ACTION","Vault keypad / Enter digit",1,0},
 {"INPUT_FRONTEND_ACCEPT","Menu select",1,0},
 {"INPUT_CURSOR_ACCEPT","Menu select",1,0},
 {"INPUT_FRONTEND_CANCEL","Menu back",1,0},
@@ -310,6 +310,7 @@ static const struct definition {const char *id,*name;int section,extra;} catalog
 {"INPUT_PARACHUTE_ATTACK","Fire while parachuting",7,0},
 {"INPUT_PARACHUTE_TOGGLE_HOLSTER","Holster while parachuting",7,1},
 {"INPUT_PHONE","Use phone",8,0},
+{"JF_PHONE_BACK","Phone back / Exit",8,0},
 {"INPUT_PHONE_CAMERA","WAINK app (hold)",8,0},
 {"INPUT_PHONE_NOTIFICATION_REJECT","Hang up / refuse call",8,0},
 {"INPUT_FRONTEND_NAV_DOWN","Phone down / TV volume down",8,0},
@@ -568,7 +569,7 @@ static const char *defaults[]={
 "INPUT_SKIP_CUTSCENE = Enter",
 "INPUT_SKIP_SEQUENCE = Enter",
 "INPUT_SCRIPT_LB = Q",
-"INPUT_MINIGAME_ACTION = E",
+"INPUT_MINIGAME_ACTION = R",
 "0xed3bb0ff = Esc, Backspace",
 "0x514cdf47 = Esc, Backspace",
 "0x085e9ac1 = Enter",
@@ -672,6 +673,7 @@ static const char *defaults[]={
 "JF_PUSH = LeftClick",
 "JF_MAP_UP = ArrowUp",
 "JF_MAP_DOWN = ArrowDown",
+"JF_PHONE_BACK = Esc, RightClick",
 };
 static const struct keycap {const char *key,*mark;float x,y,w,h;} caps[]={
 {"Esc","Esc",620.00,124.00,35.00,35.00},

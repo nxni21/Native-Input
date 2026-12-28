@@ -1,12 +1,12 @@
-# Native Input 2.0.1
+# Native Input 2.0.2
 
 Native Input adds keyboard and mouse controls to GTA VI on stock PengVIn. Rebind actions in-game with **F2**, use the mouse to tap and swipe on the phone, and point at locations on the map. The add-on uses PengVIn’s built-in RICO input system.
 
-**2.0.1** · Linux x86-64 · PengVIn 0.3.3 (`868b0c82`) · Mod ABI 1.6
+**2.0.2** · Linux x86-64 · PengVIn 0.3.3 (`868b0c82`) · Mod ABI 1.6
 
 ## Install or update
 
-1. Close the game. Use **Native Input 2.0.1.zip** for installation. The GitHub source archives require a build.
+1. Close the game. Use **Native Input 2.0.2.zip** for installation. The GitHub source archives require a build.
 2. In PengVIn’s **Mods** tab, install the ZIP and enable the mod. For manual installation, extract the `jf-touch` folder into your configured mods directory. You should see `<mods>/jf-touch/mod.toml` alongside `libjf.so`. Keep the folder name when updating.
 3. Enable **Keyboard and Mouse** in PengVIn. For a fresh profile, copy the included `keys.txt` to `~/.config/PengVIn/native-input/jf-touch.txt` and select it as the RICO key bindings file. Keep your existing profile if you are upgrading.
 4. Restart PengVIn and press **F2** in-game. **Ctrl+F2** opens the panel if you have changed its shortcut.
@@ -52,7 +52,7 @@ The file picker uses KDialog or Zenity. If the game stays in front, use **Alt+Ta
 
 Open **F2 → Settings**. All three switches default to On each session. F3 and F4 are free for other bindings.
 
-- **Phone touchscreen On** uses the mouse for taps, drags, scrolling and right-click Back. The phone ignores keyboard navigation.
+- **Phone touchscreen On** uses the mouse for taps, drags, scrolling and right-click Back. Press Esc or right-click to go back or exit. Rebind these under **F2 → Phone → Phone back / Exit**.
 - **Phone touchscreen Off** uses the arrows to navigate, Enter to select, and Backspace or Esc to go back. Use the **Use phone** binding to open the phone in either mode.
 - **Gym mouse controls On** detects exercises automatically. Off disables the add-on’s mouse controls during workouts.
 - **Treadmill/cycle function** controls the mouse dial while Gym mouse controls is on. Turn it off to keep the keyboard prompt without disabling weightlifting controls.
@@ -265,6 +265,7 @@ These are the bundled defaults. Some keys perform different actions depending on
 | `INPUT_SHOP_BOUNTY` | `B` |
 | `INPUT_SHOP_CHANGE_CURRENCY` | `Shift` |
 | `INPUT_PHONE` | `MiddleClick^` |
+| Phone back / Exit | Esc, Right-click |
 | `INPUT_PLAYER_MENU` | `Y` |
 | `INPUT_OPEN_WHEEL_MENU` | `Tab` |
 | `0xc294bf44` | `Tab` |
@@ -339,7 +340,7 @@ These are the bundled defaults. Some keys perform different actions depending on
 | `INPUT_SKIP_CUTSCENE` | `Enter` |
 | `INPUT_SKIP_SEQUENCE` | `Enter` |
 | `INPUT_SCRIPT_LB` | `Q` |
-| `INPUT_MINIGAME_ACTION` | `E` |
+| Vault keypad / Enter digit (`INPUT_MINIGAME_ACTION`) | `R` |
 | `0xed3bb0ff` | `Esc, Backspace` |
 | `0x514cdf47` | `Esc, Backspace` |
 | `0x085e9ac1` | `Enter` |

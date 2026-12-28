@@ -64,7 +64,14 @@ static bool phoneKey(unsigned k, bool down) {
   }
   if (!down || menu || !(phoneContext || phone))
     return false;
-  switch (k) {
+  if (binds[PHONEBACK][k]) {
+    if (phone && touchEnabled) {
+      click = 27;
+      phoneHeld[k] = 1;
+      return true;
+    }
+    button = 0x3005;
+  } else switch (k) {
   case 38:
     button = 0x3000;
     break;
@@ -80,20 +87,60 @@ static bool phoneKey(unsigned k, bool down) {
   case 13:
     button = 0x3006;
     break;
-  case 8:
   case 27:
+    phoneHeld[k] = 1;
+    return true;
+  case 8:
     button = 0x3005;
     break;
   default:
     return false;
   }
-  if (touchEnabled && touch)
+  if (touchEnabled && touch && button != 0x3005)
     phoneHeld[k] = 1;
   else if (pairedEvent(button, 7, 1.f))
     phoneHeld[k] = button;
   else
     return false;
   return true;
+}
+// Own both edges even if a menu opens between press and release.
+static atomic_bool shortcutHeld[256];
+static atomic_bool digitPending;
+static bool keypadContext(unsigned ctx) {
+  return !(ctx & ((1u << PLAY) | (1u << VEHACCEL) | (1u << MAPMOVE) |
+                  (1u << MAPOK) | (1u << HOTX) | (1u << WEAPON_TAB))) &&
+         (ctx & (1u << CONTEXT_ACTION)) &&
+         (ctx & ((1u << MINI_ACTION) | (1u << MINI_QUIT)));
+}
+static bool gameplayKey(unsigned k, bool down, unsigned repeat) {
+  if (!down)
+    return atomic_exchange(&shortcutHeld[k], false);
+  if (shortcutHeld[k])
+    return true;
+  if (repeat || menu || phone || phoneContext || hostMap || onMap() ||
+      gymActive || hot || radioActive(milliseconds()))
+    return false;
+  unsigned ctx = mapContext;
+  bool driving = ctx & (1u << VEHACCEL);
+  bool foot = !driving && mapGameplay(ctx) && (ctx & (1u << PHONE_AVAILABLE));
+  if (binds[DIGITKEY][k] || binds[INTERACTKEY][k]) {
+    if (!driving && !foot)
+      fprintf(stderr, "JF digit candidate ctx=%x keypad=%d\n", ctx, keypadContext(ctx));
+    if (keypadContext(ctx)) {
+      if (binds[DIGITKEY][k])
+        digitPending = true;
+      shortcutHeld[k] = true;
+      return true;
+    }
+  }
+  // PengVIn translates held arrows into D-pad state independently of F2.
+  if ((foot && (k == 'Z' || k == 38 || k == 39 || k == 40)) ||
+      (driving && (k == 37 || k == 38 || k == 40))) {
+    shortcutHeld[k] = true;
+    return true;
+  }
+  return false;
 }
 static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
                 uint8_t mods) {
@@ -105,6 +152,27 @@ static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
     pthread_mutex_unlock(&lock);
     return true;
   }
+  // PengVIn dispatches each edge to all eligible mods before applying
+  // capture to gameplay. Keep Spotify's track keys out of game controls.
+  static bool trackHeld[2];
+  if (k == 'J' || k == 'L') {
+    bool *heldKey = &trackHeld[k == 'L'];
+    if (*heldKey) {
+      *heldKey = down;
+      return true;
+    }
+    bool assigned = k == 'J' ? assignedJ : assignedL;
+    unsigned ctx = mapContext;
+    bool driving = ctx & (1u << VEHACCEL);
+    bool onFoot = playing && (ctx & (1u << PHONE_AVAILABLE));
+    if (down && !repeat && !assigned && !menu && !phone && !phoneContext &&
+        !onMap() && (driving || onFoot)) {
+      *heldKey = true;
+      return true;
+    }
+  }
+  if (gameplayKey(k, down, repeat))
+    return true;
   if (combatKey(k, down, repeat))
     return true;
   if (phoneKey(k, down))
@@ -124,7 +192,7 @@ static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
     return forwardAlt(k, false);
   if (!menu && forwardAlt(k, down))
     return true;
-  if (!menu && binds[STEER][k]) {
+  if (!menu && (mapContext & (1u << VEHACCEL)) && binds[STEER][k]) {
     keySteer = down;
     steering = down;
     return true;
@@ -155,6 +223,35 @@ static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
   }
   return true;
 }
+// PengVIn 0x7c (LMB) can show a generic interaction with no pad
+// source. Restrict the kick fallback to the paired door prompts.
+static bool breakOpenPrompt(void) {
+  uintptr_t h, entries;
+  uint32_t size, count;
+#define READ_D(a, v) read_title((a), (uint8_t *)&(v), sizeof(v))
+  if (!api.memory.read || !api.title_base || api.title_image_size < 0x7bc5de0 ||
+      !READ_D(api.title_base + 0x7bc5dd8, h) || !h || !READ_D(h, entries) ||
+      !entries || !READ_D(h + 8, size) || size != 0x58 ||
+      !READ_D(h + 12, count) || count > 64)
+    return false;
+  bool kick = false, other = false;
+  unsigned interact = primary[INTERACTKEY];
+  unsigned cap = interact >= 'A' && interact <= 'Z' ? 122 + interact - 'A' : 0;
+  for (unsigned i = 0; i < count; ++i) {
+    uint32_t row[22];
+    if (!READ_D(entries + i * size, row) || row[19] != 1 ||
+        row[4] == UINT32_MAX)
+      continue;
+    if (row[0] == 109)
+      kick |= row[2] == 0x76a273f9 && (row[14] & 2);
+    else if (row[0] == 127 || (cap && row[0] == cap))
+      other = true;
+  }
+#undef READ_D
+  return kick && other;
+}
+static atomic_bool doorHeld, doorTap;
+static bool drivingNow(void) { return (mapContext & (1u << VEHACCEL)) != 0; }
 static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
   if (pickerPid)
     return true;
@@ -164,6 +261,10 @@ static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
   if (!freePointer)
     sampleFreePointer(&dx, &dy, false);
   unsigned before = atomic_exchange(&previous, b), edge = b & ~before;
+  if (doorHeld) {
+    doorHeld = (b & 1) != 0;
+    return true;
+  }
   long radioNow = milliseconds();
   bool radioClick = radioClicks(radioNow, b, edge);
   if (radioScroll(radioNow, wheel) || radioClick)
@@ -222,8 +323,13 @@ static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
   if (!touchEnabled && phoneContext)
     return true;
   if (phoneContext && phone && touchEnabled) {
-    if (edge & 2)
+    unsigned back = buttonMask(PHONEBACK);
+    if ((edge & back) || (wheel && binds[PHONEBACK][wheel > 0 ? 129 : 130])) {
       click = 27;
+      return true;
+    }
+    b &= ~back;
+    edge &= ~back;
     if (touch) {
       int k = finger(dx, dy, step, b & 1, edge & 1, wheel);
       if (k)
@@ -247,7 +353,12 @@ static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
     cardioMove(dx, dy);
     return true;
   }
-  steering = keySteer || (b & buttonMask(STEER));
+  if ((edge & 1) && !drivingNow() && !onMap() && !hostMap && !hot &&
+      !radioActive(radioNow) && api.natives.invoke && breakOpenPrompt()) {
+    doorHeld = doorTap = true;
+    return true;
+  }
+  steering = drivingNow() && (keySteer || (b & buttonMask(STEER)));
   if (steering)
     mx += dx;
   else
@@ -265,6 +376,7 @@ static void change(int *old, int next) {
   *old = next && sendkey(next, true) ? next : 0;
 }
 static void reset(void) {
+  doorHeld = doorTap = false;
   hornRestore();
   if (atomic_exchange(&scopeHeld, 0))
     pairedEvent(0x300d, 11, 0.f);
@@ -278,7 +390,8 @@ static void reset(void) {
   footStart = nextUntil = previousUntil = 0;
   settingsStart = 0;
   for (int i = 0; i < 256; i++)
-    previousOwned[i] = mapBlocked[i] = false;
+    previousOwned[i] = mapBlocked[i] = shortcutHeld[i] = false;
+  digitPending = false;
   for (int i = 1; i < 256; i++)
     if (forwarded[i])
       forwardAlt(i, false);
@@ -312,7 +425,7 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
       phone = seeing;
     }
     if (phone && touchEnabled && !menu) {
-      int keycode = finger(0, 0, step, previous & 1, false, 0);
+      int keycode = finger(0, 0, step, previous & 1 & ~buttonMask(PHONEBACK), false, 0);
       if (keycode)
         click = keycode;
     }
@@ -327,6 +440,15 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
   if (ready)
     mapRetry(milliseconds());
   if (ready) hornTick();
+  if (ready && (atomic_exchange(&doorTap, false) ||
+                (doorHeld && breakOpenPrompt())) &&
+      !menu && !phoneContext && !onMap() && !drivingNow())
+    control("INPUT_MELEE_ATTACK_HOLD_ON", 1.f);
+  if (ready && atomic_exchange(&digitPending, false) && !menu &&
+      keypadContext(mapContext)) {
+    control("INPUT_CONTEXT", 1.f);
+    control("INPUT_MINIGAME_ACTION", 1.f);
+  }
   liftTick(dt);
   long now = milliseconds();
   if (now < previousUntil && radioActive(now))

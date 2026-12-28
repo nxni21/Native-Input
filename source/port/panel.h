@@ -220,6 +220,13 @@ static void loadprofile(void) {
     safe = false;
   fclose(f);
   for (int r = 0; r < savedRows; r++) decodeHorn(rows[r]);
+  // Older 2.0 profiles end before the phone shortcut. Materialize it
+  // on the next save without renumbering any existing slot records.
+  bool hasBack = false;
+  for (int r = 0; r < savedRows; r++)
+    hasBack |= isid(rows[r], "JF_PHONE_BACK");
+  if (!hasBack && savedRows && safe)
+    strcpy(rows[savedRows++], "JF_PHONE_BACK = Esc, RightClick");
   memcpy(startup, rows, sizeof rows);
   // Older 2.0 profiles have five extra records. Preserve the line numbers
   // used by local slot files while retiring the actual RICO assignments.
@@ -231,10 +238,27 @@ static void loadprofile(void) {
         strcpy(nextRows[r], "# Reserved for older profiles");
         migrate = true;
       }
+    // In older profiles the keypad inherited the Interact key. Split
+    // only the inherited default and the F layout, preserving custom keys.
+    if (!hasBack) {
+      for (int r = 0; r < savedRows; r++) {
+        if (strcmp(rows[r], "INPUT_MINIGAME_ACTION = F") &&
+            strcmp(rows[r], "INPUT_MINIGAME_ACTION = E"))
+          continue;
+        for (int j = 0; j < savedRows; j++) {
+          if (isid(rows[j], "INPUT_CONTEXT") && rows[j][0] != '#' &&
+              !strcmp(strchr(rows[r], '='), strchr(rows[j], '='))) {
+            strcpy(nextRows[r], "INPUT_MINIGAME_ACTION = R");
+            migrate = true;
+            break;
+          }
+        }
+      }
+    }
     if (migrate) {
       if (commit(nextRows)) {
         memcpy(rows, nextRows, sizeof rows);
-        strcpy(info, "Restart to finish removing retired bindings.");
+        strcpy(info, "Restart PengVIn to apply updated bindings.");
       } else
         strcpy(info, "Could not update old bindings.");
     }
@@ -335,6 +359,8 @@ static bool commit(char next[][512]) {
     }
     r++;
   }
+  if (r + 1 == savedRows && !strcmp(rows[r], "JF_PHONE_BACK = Esc, RightClick"))
+    r++;
   bool same = r == savedRows && !ferror(old);
   fclose(old);
   if (!same)
@@ -660,6 +686,10 @@ static void panelkey(int k) {
   if (edit && (k == 18 || k == 164 || k == 165) && heldSymbol())
     return;
 
+  if (k == 27 && edit && !strcmp(names[sel], "Phone back / Exit")) {
+    changeBinding(REPLACE, "Esc");
+    return;
+  }
   if (k == 27) {
     edit = searching = false;
     *info = 0;
@@ -729,7 +759,13 @@ static int confirmAction = -1;
 static bool readSlot(FILE *f) {
   for (int r = 0; r < savedRows; r++) {
     char *s = nextRows[r];
-    if (!fgets(s, 512, f) || !strchr(s, '\n'))
+    if (!fgets(s, 512, f)) {
+      if (!feof(f) || !isid(rows[r], "JF_PHONE_BACK"))
+        return false;
+      strcpy(s, rows[r]);
+      continue;
+    }
+    if (!strchr(s, '\n'))
       return false;
     s[strcspn(s, "\r\n")] = 0;
     if (!strncmp(s, "# JF_", 5))
@@ -834,7 +870,7 @@ static bool importBackup(FILE *f, bool legacy) {
     }
   }
   for (int r = 0; r < savedRows; r++)
-    if (owner[r] && !seen[r])
+    if (owner[r] && !seen[r] && !isid(rows[r], "JF_PHONE_BACK"))
       return false;
   return !ferror(f);
 }
@@ -897,6 +933,10 @@ static bool shareBindings(const char *dest, bool importing) {
              isid(line, "INPUT_VEH_PREV_RADIO") || isid(line, "0xe2b557a3") ||
              isid(line, "INPUT_HUD_QUICK_SELECT_NEXT_ITEM") ||
              isid(line, "INPUT_HUD_QUICK_SELECT_PREV_ITEM"));
+    if (!ok && feof(f) && isid(rows[r], "JF_PHONE_BACK")) {
+      ok = true;
+      continue;
+    }
     if (!ok)
       break;
     const char *orig = body(rows[r]), *end = strstr(orig, " = ");
@@ -1599,7 +1639,7 @@ static void drawPanel(uintptr_t u, Surface *o) {
   font = 19 * z / (h > 0 ? h : 19);
   box(o, 0, 0, width, 800, 0x372450, .93);
   box(o, 0, 0, width, 58, INK, .75);
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.0.1", WHITE, 28);
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.0.2", WHITE, 28);
   MID(width - 58, 0, 58, 58, "×", WHITE, 32);
   const char *tabs[] = {"KEY BINDINGS", "MOUSE / CAMERA", "STEERING",
                         "SETTINGS", "LAB"};
