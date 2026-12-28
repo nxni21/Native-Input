@@ -22,8 +22,6 @@ static atomic_uint phoneHeld[256];
 #include <math.h>
 #include <pthread.h>
 #include <unistd.h>
-static atomic_bool armed;
-static double timeout;
 #include "lift.h"
 static atomic_bool hot;
 #include "ring_prompt.h"
@@ -33,6 +31,7 @@ static char cue[4][24];
 #include "canvas.h"
 #include "controls.h"
 #include "context.h"
+#include "horn.h"
 static atomic_bool mapBlocked[256];
 static bool mapMouseMode(void) {
   unsigned ctx = mapContext;
@@ -110,8 +109,6 @@ static bool key(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
     return true;
   if (phoneKey(k, down))
     return true;
-  if (!menu && down && binds[USEPHONE][k] && touchEnabled)
-    armed = true;
   if (blockMapMovement(k, down))
     return true;
   if (contextKey(k, down, repeat))
@@ -222,13 +219,9 @@ static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
     }
     return wheel || b == before || dx || dy;
   }
-  if (touch && touchEnabled && !phone)
-    for (int i = 0; i < 5; i++)
-      if ((edge & (1u << i)) && binds[USEPHONE][124 + i])
-        armed = true;
   if (!touchEnabled && phoneContext)
     return true;
-  if (phone && touchEnabled) {
+  if (phoneContext && phone && touchEnabled) {
     if (edge & 2)
       click = 27;
     if (touch) {
@@ -251,6 +244,7 @@ static bool mouse(uintptr_t u, uint8_t b, int dx, int dy, int wheel) {
     unsigned tap = buttonMask(PUSH) | buttonMask(LIFT);
     liftMouse(((b & buttonMask(GRIP)) || keyGrip ? 2 : 0) | (b & tap ? 1 : 0),
               edge & tap ? 1 : 0, dy);
+    cardioMove(dx, dy);
     return true;
   }
   steering = keySteer || (b & buttonMask(STEER));
@@ -271,6 +265,7 @@ static void change(int *old, int next) {
   *old = next && sendkey(next, true) ? next : 0;
 }
 static void reset(void) {
+  hornRestore();
   if (atomic_exchange(&scopeHeld, 0))
     pairedEvent(0x300d, 11, 0.f);
   phoneContext = false;
@@ -300,9 +295,7 @@ static void reset(void) {
   change(&held, 0);
   steering = phone = menu = false;
   previous = mx = my = click = 0;
-  armed = false;
   watch(false);
-  timeout = 0;
   gap = left = 0;
   steer(false, 0, 0.5f);
 }
@@ -313,15 +306,7 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
   }
   pollPicker();
   if (touch) {
-    if (!touchEnabled)
-      armed = false;
-    bool seeing = watch(touchEnabled && (armed || phoneContext));
-    if (seeing)
-      timeout = 0;
-    else if (armed && (timeout += dt) > (phone ? 0.12 : 4.0)) {
-      armed = false;
-      timeout = 0;
-    }
+    bool seeing = watch(touchEnabled && phoneContext);
     if (phone != seeing) {
       click = mx = my = 0;
       phone = seeing;
@@ -341,6 +326,7 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
   }
   if (ready)
     mapRetry(milliseconds());
+  if (ready) hornTick();
   liftTick(dt);
   long now = milliseconds();
   if (now < previousUntil && radioActive(now))
@@ -389,6 +375,7 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
   }
 }
 static void stop(uintptr_t u) {
+  meterEnd();
   stopPicker();
   reset();
   detach();

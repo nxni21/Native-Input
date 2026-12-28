@@ -407,6 +407,16 @@ static bool mockView(unsigned button, unsigned kind, float value) {
   return true;
 }
 int main() {
+  assert(idsCtx[GAMEUP] == action_id("INPUT_GAME_MENU_UP"));
+  assert(idsCtx[SHUTTER] == action_id("INPUT_VIEWFINDER_TAKE_PHOTO"));
+  assert(idsCtx[VIEWENTER] == action_id("INPUT_VIEWFINDER_ENTER"));
+  unsigned apps = (1u << PHONEOPEN) | (1u << GAMEUP);
+  assert(phoneMenu(apps | (1u << SHUTTER) | (1u << VIEWENTER)));
+  assert(!phoneMenu(apps | (1u << SHUTTER)));
+  assert(phoneMenu(apps));
+  assert(!phoneMenu((1u << PHONEOPEN)));
+  assert(!phoneMenu((1u << GAMEUP)));
+  assert(!phoneMenu(0));
   testRingPrompt();
   loadprofile();
   snapshot();
@@ -438,6 +448,11 @@ int main() {
   api.natives.invoke = mapInvoke;
   requested = 10000;
   unsigned active = play | (1u << MAPINPUT);
+  // A retry on the same poll as the physical key can swallow a single tap.
+  for (long ms = 0; ms < 150; ++ms) {
+    mapViewPoll(active, 10000 + ms, mockView);
+    assert(!mapPulse(active, ms) && !viewEdges);
+  }
   mapViewPoll(active, 10151, mockView);
   mapViewPoll(active, 10175, mockView);
   assert(viewEdges == 1);

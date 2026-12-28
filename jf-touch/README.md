@@ -1,12 +1,12 @@
-# Native Input 2.0
+# Native Input 2.0.1
 
 Native Input adds keyboard and mouse controls to GTA VI on stock PengVIn. Rebind actions in-game with **F2**, use the mouse to tap and swipe on the phone, and point at locations on the map. The add-on uses PengVIn’s built-in RICO input system.
 
-**2.0.0** · Linux x86-64 · PengVIn 0.3.3 (`868b0c82`) · Mod ABI 1.6
+**2.0.1** · Linux x86-64 · PengVIn 0.3.3 (`868b0c82`) · Mod ABI 1.6
 
 ## Install or update
 
-1. Close the game. Use **Native Input 2.0.zip** for installation. The GitHub source archives require a build.
+1. Close the game. Use **Native Input 2.0.1.zip** for installation. The GitHub source archives require a build.
 2. In PengVIn’s **Mods** tab, install the ZIP and enable the mod. For manual installation, extract the `jf-touch` folder into your configured mods directory. You should see `<mods>/jf-touch/mod.toml` alongside `libjf.so`. Keep the folder name when updating.
 3. Enable **Keyboard and Mouse** in PengVIn. For a fresh profile, copy the included `keys.txt` to `~/.config/PengVIn/native-input/jf-touch.txt` and select it as the RICO key bindings file. Keep your existing profile if you are upgrading.
 4. Restart PengVIn and press **F2** in-game. **Ctrl+F2** opens the panel if you have changed its shortcut.
@@ -50,11 +50,12 @@ The file picker uses KDialog or Zenity. If the game stays in front, use **Alt+Ta
 
 ## Phone and gym settings
 
-Open **F2 → Settings**. Both switches default to On each session. F3 and F4 are free for other bindings.
+Open **F2 → Settings**. All three switches default to On each session. F3 and F4 are free for other bindings.
 
 - **Phone touchscreen On** uses the mouse for taps, drags, scrolling and right-click Back. The phone ignores keyboard navigation.
 - **Phone touchscreen Off** uses the arrows to navigate, Enter to select, and Backspace or Esc to go back. Use the **Use phone** binding to open the phone in either mode.
 - **Gym mouse controls On** detects exercises automatically. Off disables the add-on’s mouse controls during workouts.
+- **Treadmill/cycle function** controls the mouse dial while Gym mouse controls is on. Turn it off to keep the keyboard prompt without disabling weightlifting controls.
 
 ## Map
 
@@ -82,7 +83,8 @@ Search for an action or select a key on the diagram to see what uses it. Click a
 - **Weapon wheel** — Hold Tab, point the visible cursor at a weapon or item and release Tab to select it. Scroll up for the next item or down for the previous one.
 - **Combat** — While aiming with a compatible weapon, press B for the sight. N switches firing mode.
 - **Vehicles** — Hold Mouse 4 and move horizontally to steer. Hold **Q** for the vehicle and radio menu. Scroll between categories. Press **Tab** for the previous station or **E** for the next. Hold Y for radio on foot. Press **R** for melee from a vehicle and **H** for headlights. Use `-` and `=` for radio volume down and up. Previous and next track are unbound by default.
-- **Gym** — Hold the right mouse button and move up or down. PengVIn retains its typing prompts.
+- **Horn and boost** — Press E to honk. In a nitrous-equipped car, accelerate and press Shift to boost. While accelerating, E temporarily suppresses nitrous so the horn can sound. Shift takes priority if both are held. Restart after changing these bindings.
+- **Gym** — On the treadmill, move the mouse around the dial without clicking. Turn clockwise from the top to increase effort. Hold your position to maintain input or return to the center to rest. The mod samples the game’s ring and sends pushes when it falls below the mouse position. Lowering effort takes time as the game lets the meter fall. The mouse icon and automatic pushes stop when the ring disappears. For weights, hold the right mouse button and move up or down. PengVIn retains its typing prompts.
 
 ## Build and test
 
@@ -242,7 +244,7 @@ These are the bundled defaults. Some keys perform different actions depending on
 | `INPUT_VEH_PUSHBIKE_SPRINT_ALT` | `Shift` |
 | `INPUT_VEH_DUCK` | `X` |
 | `INPUT_VEHICLE_MELEE` | `R` |
-| `INPUT_VEH_HORN` | `E unless RICO_NITROUS, Shift if RICO_NITROUS` |
+| `INPUT_VEH_HORN` | `E` |
 | `INPUT_VEH_HEADLIGHT` | `H` |
 | `INPUT_VEH_SHUFFLE` | `H` |
 | `INPUT_VEH_RELOAD` | `R` |

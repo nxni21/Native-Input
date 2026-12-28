@@ -61,7 +61,7 @@
 4|Previous track|VEH_PREV_RADIO_TRACK
 4|Toggle headlights|VEH_HEADLIGHT
 4|Steer with mouse (hold)|JF_STEER
-5|Boost|VEH_CAR_BOOST
+5|Car boost|VEH_CAR_BOOST
 5|Vehicle jump|VEH_JUMP
 5|Melee from vehicle|VEHICLE_MELEE
 5|Turn signal left|VEH_INDICATOR_LEFT
@@ -209,3 +209,5 @@
 4|Radio / Menu up (Vehicle)|0x69cf4b1f
 4|Radio / Menu down (On Demand)|0x7e8db55c
 4|Radio / Next tab|0x16f0c00f
+
+5|Car horn|VEH_HORN

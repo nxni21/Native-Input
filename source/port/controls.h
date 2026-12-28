@@ -27,6 +27,7 @@ enum Shortcut {
   FOOTMENU,
   SCOPEKEY,
   AIMKEY,
+  HORNKEY, BOOSTKEY,
   NSHORT
 };
 static atomic_bool binds[NSHORT][256];
@@ -79,7 +80,7 @@ static void captureBindings(bool live) {
                        "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV",
                        "INPUT_PLAYER_MENU",
                        "INPUT_TOGGLE_WEAPON_SCOPE",
-                       "PAD_L2"};
+                       "PAD_L2", "INPUT_VEH_HORN", "INPUT_VEH_CAR_BOOST"};
   for (int i = 0; i < NSHORT; i++) {
     if (live && strncmp(ids[i], "JF_", 3))
       continue;

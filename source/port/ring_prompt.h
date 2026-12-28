@@ -1,6 +1,22 @@
 // RICO's live icon requests are made every frame by RicoLive.tick.
 // Keep its wrapper alive so the stock picture returns when hotwiring ends.
 // Only the child class changes. Never edit the game's strings or icon files.
+static bool gymPicture(const char *s, size_t n) {
+  const char suffix[] = "input_icons::Main_Button_";
+  if (!meterVisible() || n < sizeof suffix + 8 || memcmp(s, "rico:", 5) ||
+      memcmp(s + n - 4 - (sizeof suffix - 1), suffix, sizeof suffix - 1))
+    return false;
+  unsigned id = 0;
+  for (size_t i = n - 4; i < n; i++) {
+    if (s[i] < '0' || s[i] > '9')
+      return false;
+    id = id * 10 + s[i] - '0';
+  }
+  unsigned cap = cardioCap;
+  if (!cap)
+    return id == 1127 || id == 1126 || id == 1030;
+  return id == 1000 + cap || id == 1030;
+}
 static bool ringPicture(const char *s, size_t n) {
   static const char suffix[] = "input_icons::Main_Button_";
   const size_t m = sizeof suffix - 1;
@@ -37,7 +53,7 @@ static uintptr_t __attribute__((ms_abi))
 ringDefinition(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e,
                uintptr_t arg) {
   Definition next = (Definition)originalDefinition;
-  if (hot && arg) {
+  if ((hot || cardio) && arg) {
     IconValue value;
     IconString node;
     char name[256];
@@ -45,7 +61,8 @@ ringDefinition(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e,
         read_title(value.node, (uint8_t *)&node, sizeof node) && node.text &&
         node.length >= 30 && node.length < sizeof name &&
         read_title(node.text, (uint8_t *)name, node.length) &&
-        ringPicture(name, node.length)) {
+        ((hot && ringPicture(name, node.length)) ||
+         gymPicture(name, node.length))) {
       // This build's getDefinition borrows the text synchronously and adds
       // and drops one temporary node reference. Supply a private string view.
       static const char empty[] = "flash.display.Sprite";

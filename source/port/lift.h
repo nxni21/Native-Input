@@ -6,6 +6,85 @@ static atomic_int gymMode, travel = 120, liftY, liftMeter;
 static atomic_bool gymActive, grip, push, effort, readError;
 static double linger, scanIn;
 static bool hadGrip, hadPush;
+static atomic_bool cardio;
+static atomic_int cardioX, cardioY;
+static atomic_uint cardioCap;
+static _Atomic float dialX, dialY, dialLevel;
+static double phase;
+#include "meter.h"
+static void cardioMove(int dx, int dy) {
+  if (cardio && !grip && !push) {
+    atomic_fetch_add(&cardioX, dx);
+    atomic_fetch_add(&cardioY, dy);
+  }
+}
+// Relative mouse input stays confined to the dial. Twelve o'clock is
+// zero, with increasing effort clockwise. Returning to centre releases.
+static bool cardioTap(bool enabled, double dt) {
+  int dx = atomic_exchange(&cardioX, 0), dy = atomic_exchange(&cardioY, 0);
+  if (!enabled) {
+    phase = dialX = dialY = dialLevel = 0;
+    return false;
+  }
+  float x = dialX + dx / 110.f, y = dialY + dy / 110.f;
+  float radius = hypotf(x, y);
+  dialX = x / fmaxf(1, radius);
+  dialY = y / fmaxf(1, radius);
+  if (radius < .085f) {
+    phase = dialLevel = 0;
+    return false;
+  }
+  float angle = atan2f(x, -y) / (2 * M_PI);
+  float level = angle < 0 ? angle + 1 : angle;
+  dialLevel = level;
+  if (level < .015f) {
+    phase = 0;
+    return false;
+  }
+  // The title only accepts pushes. Let it coast down when above target.
+  long sample = meterAt;
+  float error = level - meterSteps / 64.f;
+  bool fresh = sample && milliseconds() - sample < 250;
+  if (phase > 0) {
+    phase -= dt;
+    if (phase > 0)
+      return true;
+    phase = fresh && error < .12f ? -.13 : -.045;
+    return false;
+  }
+  if (fresh) {
+    phase = fmin(0, phase + dt);
+    if (error < .025f || phase < 0)
+      return false;
+  } else {
+    phase += dt * level;
+    if (phase < 0)
+      return false;
+  }
+  phase = .045;
+  return true;
+}
+
+// Same live prompt table used by RICO's drawn_prompts().
+static unsigned effortCap(void) {
+  uintptr_t h, entries;
+  uint32_t size, n;
+#define FETCH(a, v) read_title((a), (uint8_t *)&(v), sizeof(v))
+  if (!api.memory.read || api.title_image_size < 0x7bc5de0 ||
+      !FETCH(api.title_base + 0x7bc5dd8, h) || !h || !FETCH(h, entries) ||
+      !entries || !FETCH(h + 8, size) || size != 0x58 || !FETCH(h + 12, n) ||
+      n > 64)
+    return 0;
+  for (unsigned i = 0; i < n; i++) {
+    uint32_t row[22];
+    if (FETCH(entries + i * size, row) && row[19] == 1 &&
+        row[4] != UINT32_MAX && row[2] == 0x37933367 && row[0] >= 100 &&
+        row[0] < 200)
+      return row[0];
+  }
+#undef FETCH
+  return 0;
+}
 
 static uint32_t action_id(const char *s) {
   uint32_t h = 0;
@@ -49,6 +128,10 @@ static bool gymActions(void) {
     cached = a;
     count = n;
   }
+  uint32_t quit;
+  if (cardioCap && at[2] && read_title(at[2] + 0x158, (uint8_t *)&quit, 4) &&
+      (quit & 2))
+    return true;
   for (int j = 0; j < 6; j++) {
     uint32_t flags;
     if (!at[j]) {
@@ -101,6 +184,9 @@ static bool control(const char *name, float value) {
   return controlId(action_id(name), value);
 }
 static void dropGrip(void) {
+  cardio = false;
+  meterAt = 0;
+  cardioTap(false, 0);
   grip = push = effort = false;
   gymDepth = 0;
   liftMeter = liftY = 0;
@@ -109,7 +195,18 @@ static void dropGrip(void) {
 static void liftTick(double dt) {
   if ((scanIn -= dt) <= 0) {
     scanIn = .1;
-    if (gymMode == 0 && (hostGym || gymActions() || equipment()))
+    bool weights = gymMode == 0 && equipment();
+    unsigned cap = gymMode == 0 && !weights ? effortCap() : 0;
+    cardioCap = cap;
+    bool workout = gymMode == 0 && (hostGym || gymActions());
+    bool active = treadmillEnabled && workout && !weights && !phone && !menu;
+    if (cardio != active)
+      fprintf(stderr, "Native Input cardio active=%d cap=%u\n", active, cap);
+    cardio = active;
+    if (!active)
+      meterAt = 0;
+    meterStart();
+    if (workout || weights)
       linger = .65;
   }
   linger = fmax(0, linger - dt);
@@ -120,6 +217,8 @@ static void liftTick(double dt) {
   bool heldNow = gymActive && grip;
   bool tap = atomic_exchange(&effort, false);
   bool press = gymActive && (push || tap);
+  bool movingTap = cardioTap(meterVisible() && gymActive && !heldNow && !press, dt);
+  press |= movingTap;
   bool ok = true;
   if (heldNow || hadGrip) {
     float f = lift_force(heldNow, atomic_exchange(&liftY, 0), travel);

@@ -19,15 +19,25 @@ enum Context {
   SLOT_PREV,
   MAPINPUT,
   PHONEOPEN,
+  GAMEUP,
+  SHUTTER,
+  VIEWENTER,
   NCTX
 };
 static const uint32_t idsCtx[NCTX] = {
     0x8fd015d8, 0x6140af6c, 0x8dddc16e, 0xc7b5340a, 0x156f7119,
     0x43dbf61f, 0x6319db71, 0x05ca7c52, 0x9d2aea88, 0xf742c141,
     0xd155cccb, 0x5b9fd4e2, 0x69cf4b1f, 0x7bf44e8b, 0x77e56fb3,
-    0xe71f89b8, 0x93d6723f, 0xe31c6a41, 0x8f87bfd6};
+    0xe71f89b8, 0x93d6723f, 0xe31c6a41, 0x8f87bfd6, 0x911cb09e,
+    0x1f65ae1c, 0x5e2d66cd};
 #define GET(a, v) read_title((a), (uint8_t *)&(v), sizeof(v))
 #define BIT(i) (1u << (i))
+// Match JF phone_out. Zoom and the painted phone layer can outlive
+// navigation. The app grid exposes both shutter and viewfinder entry.
+static bool phoneMenu(unsigned ctx) {
+  return (ctx & BIT(PHONEOPEN)) && (ctx & BIT(GAMEUP)) &&
+         (!(ctx & BIT(SHUTTER)) || (ctx & BIT(VIEWENTER)));
+}
 static unsigned contexts(void) {
   static uintptr_t table, slot[NCTX];
   static uint32_t count;
@@ -344,7 +354,7 @@ static void pollOnce(unsigned buttons, int wheel) {
   bool focused = api.input.window_focused && api.input.window_focused();
   unsigned ctx = focused && !menu ? contexts() : 0;
   if (!menu)
-    phoneContext = !!(ctx & BIT(PHONEOPEN));
+    phoneContext = phoneMenu(ctx);
   if (phone)
     ctx = 0;
   if (!focused || menu || phone)

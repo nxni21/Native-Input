@@ -161,6 +161,43 @@ static bool retiredControl(const char *line) {
          isid(line, "0x16B3B441");
 }
 static bool commit(char next[][512]);
+// RICO switches the horn action to nitrous under throttle. Keep the
+// generated conditional clauses out of F2's editable horn and boost lists.
+static void decodeHorn(char *line) {
+  if (strncmp(line, "INPUT_VEH_HORN = ", 17) || !strstr(line, "RICO_NITROUS"))
+    return;
+  char out[512] = "INPUT_VEH_HORN = ";
+  char *rest = line + 17, *part;
+  while ((part = strsep(&rest, ","))) {
+    while (*part == ' ') part++;
+    if (strstr(part, " if RICO_NITROUS")) continue;
+    char *end = strstr(part, " unless RICO_NITROUS");
+    if (end) *end = 0;
+    if (strlen(out) + strlen(part) + 2 >= sizeof out) return;
+    if (strlen(out) > 17) strcat(out, ", ");
+    strcat(out, part);
+  }
+  if (strlen(out) > 17) strcpy(line, out);
+}
+static bool encodeHorn(char out[512], const char *horn, const char *boost) {
+  strcpy(out, "INPUT_VEH_HORN = ");
+  for (int i = 0; i < 2; i++) {
+    const char *row = i ? boost : horn;
+    if (!row || *row == '#') continue;
+    const char *key = strstr(row, " = ") + 3;
+    while (*key) {
+      size_t len = strcspn(key, " ,^@!#");
+      if (!len || strlen(out) + len + 25 >= 512) return false;
+      if (strlen(out) > 17) strcat(out, ", ");
+      strncat(out, key, len);
+      strcat(out, i ? " if RICO_NITROUS" : " unless RICO_NITROUS");
+      key = strchr(key, ',');
+      if (!key) break;
+      while (*++key == ' ') {}
+    }
+  }
+  return true;
+}
 static void loadprofile(void) {
   if (!getenv("HOME"))
     return;
@@ -182,6 +219,7 @@ static void loadprofile(void) {
   if (!feof(f) || ferror(f))
     safe = false;
   fclose(f);
+  for (int r = 0; r < savedRows; r++) decodeHorn(rows[r]);
   memcpy(startup, rows, sizeof rows);
   // Older 2.0 profiles have five extra records. Preserve the line numbers
   // used by local slot files while retiring the actual RICO assignments.
@@ -290,6 +328,7 @@ static bool commit(char next[][512]) {
     line[strcspn(line, "\r\n")] = 0;
     if (!strncmp(line, "# JF_", 5))
       memmove(line, line + 2, strlen(line + 2) + 1);
+    decodeHorn(line);
     if (r >= savedRows || strcmp(line, rows[r])) {
       fclose(old);
       return false;
@@ -315,8 +354,22 @@ static bool writeProfile(const char *dest, char next[][512]) {
     unlink(tmp);
     return false;
   }
+  const char *boost = NULL;
   for (r = 0; r < savedRows; r++)
-    fprintf(f, "%s%s\n", !strncmp(next[r], "JF_", 3) ? "# " : "", next[r]);
+    if (isid(next[r], "INPUT_VEH_CAR_BOOST")) boost = next[r];
+  for (r = 0; r < savedRows; r++) {
+    const char *line = next[r];
+    char routed[512];
+    if (!strcmp(dest, path) && !strncmp(line, "INPUT_VEH_HORN = ", 17)) {
+      if (!encodeHorn(routed, line, boost)) {
+        fclose(f);
+        unlink(tmp);
+        return false;
+      }
+      line = routed;
+    }
+    fprintf(f, "%s%s\n", !strncmp(line, "JF_", 3) ? "# " : "", line);
+  }
   bool ok = !ferror(f);
   ok = fclose(f) == 0 && ok && rename(tmp, dest) == 0;
   if (!ok)
@@ -735,6 +788,7 @@ static bool importRow(int r, const char *line) {
       (strchr(key, '#') && !strstr(key, " # alt, ")))
     return false;
   strcpy(nextRows[r], line);
+  decodeHorn(nextRows[r]);
   return true;
 }
 static bool importBackup(FILE *f, bool legacy) {
@@ -944,9 +998,12 @@ static void settingsClick(void) {
   }
   if (tab == 3 && over(24, 219, 552, 30))
     shiftX = shiftY = 0;
+  if (tab == 3 && over(24, 382, 552, 28)) {
+    treadmillEnabled = px >= 300;
+    meterAt = 0;
+  }
   if (tab == 3 && over(24, 464, 552, 30)) {
     touchEnabled = px >= 300;
-    armed = false;
     phone = false;
     click = mx = my = 0;
     watch(false);
@@ -1437,17 +1494,13 @@ static void options(Surface *o) {
     choice(o, 110, "All actions", 1, 2, advanced);
     caption(o, 181, "Panel position", "Drag the title bar to move the panel.");
     choice(o, 181, "Center panel", 0, 1, false);
-    LEFT(24, 285, 552, 30, "KEY BINDINGS", MINT, 18);
-    LEFT(
-        24, 320, 552, 25,
-        "Click a key to find its actions. Search includes specialized actions.",
-        WHITE, 16);
-    LEFT(24, 346, 552, 25,
-         "Use + for an alternate and the circular arrow to reset.", WHITE, 16);
-    LEFT(24, 372, 552, 25,
-         "Add-on shortcuts apply now. PengVIn keys need a restart.", WHITE, 16);
-  }
-  if (tab == 3) {
+    LEFT(24, 256, 552, 22, "Click a key to find actions. Search includes specialized actions.", WHITE, 16);
+    LEFT(24, 280, 552, 22, "Use + for an alternate and the circular arrow to reset.", WHITE, 16);
+    LEFT(24, 304, 552, 22, "Add-on shortcuts apply now. PengVIn keys need a restart.", WHITE, 16);
+    caption(o, 344, "Treadmill/cycle function",
+            "Mouse dial during cardio. Requires Gym mouse controls.");
+    choice(o, 344, "Off", 0, 2, !treadmillEnabled);
+    choice(o, 344, "On", 1, 2, treadmillEnabled);
     caption(o, 426, "Phone touchscreen",
             "Off uses arrows, Enter and Backspace or Esc.");
     choice(o, 426, "Off", 0, 2, !touchEnabled);
@@ -1485,6 +1538,17 @@ static void drawPanel(uintptr_t u, Surface *o) {
     return;
   screenW = o->width;
   screenH = o->height;
+  if (!menu && meterVisible() && gymActive && !phone) {
+    float q = o->height / 1080.f;
+    float cx = o->width * .5f + 204*q, cy = 584*q;
+    float x = cx + dialX * 18*q, y = cy + dialY * 18*q;
+    // A small outlined mouse, with no opaque cover over the ring.
+    o->rect(o->ctx,x-10*q,y-15*q,20*q,30*q,RGB(0x18151c),1,10*q);
+    o->rect(o->ctx,x-8*q,y-13*q,16*q,26*q,RGB(WHITE),1,8*q);
+    o->rect(o->ctx,x-8*q,y-2*q,16*q,1.5*q,RGB(0x18151c),1,0);
+    o->rect(o->ctx,x-q,y-13*q,2*q,12*q,RGB(0x18151c),1,0);
+    o->rect(o->ctx,x-2*q,y-10*q,4*q,7*q,RGB(0x18151c),1,2*q);
+  }
   if (!menu && hot && !phone) {
     float q = o->height / 1440.f, cx = roundf(o->width * .5f - 75 * q),
           cy = roundf(725 * q);
@@ -1535,7 +1599,7 @@ static void drawPanel(uintptr_t u, Surface *o) {
   font = 19 * z / (h > 0 ? h : 19);
   box(o, 0, 0, width, 800, 0x372450, .93);
   box(o, 0, 0, width, 58, INK, .75);
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.0", WHITE, 28);
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.0.1", WHITE, 28);
   MID(width - 58, 0, 58, 58, "×", WHITE, 32);
   const char *tabs[] = {"KEY BINDINGS", "MOUSE / CAMERA", "STEERING",
                         "SETTINGS", "LAB"};

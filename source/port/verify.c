@@ -7,6 +7,9 @@ static pengvin_host_api_t api;
 #include "hooks.h"
 #include "map.h"
 static bool hot;
+static bool cardio;
+static bool meterVisible(void) { return cardio; }
+static unsigned cardioCap;
 #include "ring_prompt.h"
 static bool readmem(uintptr_t a, uint8_t *p, size_t n) {
   memcpy(p, (void *)a, n);
