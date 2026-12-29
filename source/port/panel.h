@@ -1639,7 +1639,7 @@ static void drawPanel(uintptr_t u, Surface *o) {
   font = 19 * z / (h > 0 ? h : 19);
   box(o, 0, 0, width, 800, 0x372450, .93);
   box(o, 0, 0, width, 58, INK, .75);
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.0.2", WHITE, 28);
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.0.3", WHITE, 28);
   MID(width - 58, 0, 58, 58, "×", WHITE, 32);
   const char *tabs[] = {"KEY BINDINGS", "MOUSE / CAMERA", "STEERING",
                         "SETTINGS", "LAB"};

@@ -34,7 +34,8 @@ static bool cardioTap(bool enabled, double dt) {
     phase = dialLevel = 0;
     return false;
   }
-  float angle = atan2f(x, -y) / (2 * M_PI);
+  // atan2f links to GLIBC_2.43 on newer hosts. Keep the older double ABI.
+  float angle = atan2((double)x, -(double)y) / (2 * M_PI);
   float level = angle < 0 ? angle + 1 : angle;
   dialLevel = level;
   if (level < .015f) {
