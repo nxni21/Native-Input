@@ -1,12 +1,12 @@
-# Native Input 2.0.3
+# Native Input 2.0.4
 
 Native Input adds keyboard and mouse controls to GTA VI on stock PengVIn. Rebind actions in-game with **F2**, use the mouse to tap and swipe on the phone, and point at locations on the map. The add-on uses PengVIn’s built-in RICO input system.
 
-**2.0.3** · Linux x86-64 · PengVIn 0.3.3 (`868b0c82`) · Mod ABI 1.6
+**2.0.4** · Linux x86-64 · PengVIn 0.3.3 (`868b0c82`) · Mod ABI 1.6
 
 ## Install or update
 
-1. Close the game. Use **Native.Input.2.0.3.zip** for installation. The GitHub source archives require a build.
+1. Close the game. Use **Native.Input.2.0.4.zip** for installation. The GitHub source archives require a build.
 2. In PengVIn’s **Mods** tab, install the ZIP and enable the mod. For manual installation, extract the `jf-touch` folder into your configured mods directory. You should see `<mods>/jf-touch/mod.toml` alongside `libjf.so`. Keep the folder name when updating.
 3. Enable **Keyboard and Mouse** in PengVIn. For a fresh profile, copy the included `keys.txt` to `~/.config/PengVIn/native-input/jf-touch.txt` and select it as the RICO key bindings file. Keep your existing profile if you are upgrading.
 4. Restart PengVIn and press **F2** in-game. **Ctrl+F2** opens the panel if you have changed its shortcut.
@@ -72,6 +72,10 @@ Press **M** or **F1** once. Set the game’s View Button to Map. Under **F2 → 
 | Go back or exit | Esc |
 
 **Map drag sensitivity** changes how far the map moves without affecting pointer speed. Choose 0.0 to disable dragging or 1.0 for full movement. The slider uses 0.1 steps and defaults to 0.7 each session. Use the circular arrow to reset it.
+
+## Reserved gameplay keys
+
+During normal gameplay, Native Input intercepts **Z, Up, Down and Right** on foot and **Left, Up and Down** while driving to prevent controller shortcuts. These keys remain reserved even if you rebind them in F2 or have no profile. Map and phone navigation still use the arrows. Unassigned **J** and **L** are kept free for other mods.
 
 ## Customize controls
 

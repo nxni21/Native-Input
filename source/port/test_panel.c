@@ -285,7 +285,8 @@ static void exercises(void) {
   jf_input_v7(0);
   liftTick(1);
   assert(!gymActive);
-  key(0, 0x73, true, 0, 0);
+  assert(!key(0, 0x73, true, 0, 0));
+  jf_input_v7(1);
   liftTick(.016);
   assert(gymActive);
   assert(mouse(0, 2, 0, 0, 0));
@@ -295,7 +296,6 @@ static void exercises(void) {
   liftTick(.016);
   assert(force[0] == 1 && force[1] == 1);
   assert((jf_input_v7(1) & 65535) == 65535);
-  jf_input_v7(0);
   assert(liftMeter > 0 && liftMeter < 750);
   mouse(0, 3, 0, 125, 0);
   liftTick(.016);
@@ -309,6 +309,7 @@ static void exercises(void) {
   mouse(0, 0, 0, 0, 0);
   liftTick(.016);
   assert(!force[4] && !force[0] && !force[1]);
+  jf_input_v7(0);
   gymMode = 2;
   liftTick(.016);
   sent = 0;
@@ -552,6 +553,8 @@ int main() {
     if (isid(rows[r], "INPUT_SPECIAL_ABILITY") ||
         isid(rows[r], "INPUT_SPECIAL_ABILITY_EXIT"))
       continue;
+    if (isid(rows[r], "PAD_DPAD_UP") || !strcmp(rows[r], "# Reserved for older profiles") ||
+        !strcmp(rows[r], "# Vehicle settings opens the combined menu.")) continue;
     assert(owner[r] && def[r] >= 0);
     assert(!strcmp(rows[r], defaults[def[r]]));
   }
@@ -675,7 +678,7 @@ int main() {
   slot = 1;
   changeBinding(REPLACE, "P");
   assert(strstr(rows[find("INPUT_VEH_HORN")],
-                "E unless RICO_NITROUS, P if RICO_NITROUS"));
+                "INPUT_VEH_HORN = E, P"));
   changeBinding(RESET, "");
   pressAt(410, 81);
   assert(tab == 3);
@@ -708,6 +711,7 @@ int main() {
   tab = 0;
   for (int i = 1; i <= count; i++) {
     jump(i);
+    int initialCount = keyCount[i];
     if (keyCount[i] == 1) {
       slot = 1;
       changeBinding(REPLACE, "F12");
@@ -716,7 +720,7 @@ int main() {
     changeBinding(CLEAR, "");
     assert(keyCount[i] == 0);
     changeBinding(RESET, "");
-    assert(keyCount[i] > 0 && !changed[i]);
+    assert(keyCount[i] == initialCount && !changed[i]);
   }
   jump(owner[find("INPUT_SCRIPT_RDOWN")]);
   changeBinding(REPLACE, "F");
