@@ -6,7 +6,7 @@ static atomic_int gymMode, travel = 120, liftY, liftMeter;
 static atomic_bool gymActive, grip, push, effort, readError;
 static double linger, scanIn;
 static bool hadGrip, hadPush;
-static atomic_bool cardio;
+static atomic_bool cardio, workoutScreen, movingIcon, weightMode;
 static atomic_int cardioX, cardioY;
 static atomic_uint cardioCap;
 static _Atomic float dialX, dialY, dialLevel;
@@ -167,7 +167,6 @@ static bool equipment(void) {
     case 0x82d7ad42:
     case 0x0031645f:
     case 0xd21a514c:
-    case 0x10d378cc:
       return true;
     }
   }
@@ -186,7 +185,7 @@ static bool control(const char *name, float value) {
 }
 static void dropGrip(void) {
   cardio = false;
-  meterAt = 0;
+  if (!probingDial) meterAt = 0;
   cardioTap(false, 0);
   grip = push = effort = false;
   gymDepth = 0;
@@ -194,31 +193,49 @@ static void dropGrip(void) {
   lift_force(false, 0, 120);
 }
 static void liftTick(double dt) {
+  if (hostGym && gymMode == 0) weightMode=true;
   if ((scanIn -= dt) <= 0) {
     scanIn = .1;
     bool weights = gymMode == 0 && equipment();
-    unsigned cap = gymMode == 0 && !weights ? effortCap() : 0;
+    if (!workoutScreen && !hostGym) weightMode=false;
+    if (weights || hostGym) weightMode=true;
+    if (weightMode) dialSeen=0;
+    unsigned cap = gymMode == 0 && treadmillEnabled ? effortCap() : 0;
+    static long lastCardio;
+    long now = milliseconds();
+    if (cap) lastCardio = now;
+    if (!cap && lastCardio && now - lastCardio < 350) cap = cardioCap;
     cardioCap = cap;
-    bool workout = gymMode == 0 && (hostGym || gymActions());
-    bool active = treadmillEnabled && workout && !weights && !phone && !menu;
+    // Cycling can expose Quit without both SCRIPT triggers. Probe the dial
+    // without consuming mouse input until a live effort ring is visible.
+    probingDial = gymMode == 0 && treadmillEnabled && !phone && !menu &&
+                  workoutScreen && !weights;
+    bool workout = gymMode == 0 && (hostGym || gymActions() ||
+                   (workoutScreen && (cap || (probingDial && recentDial()))));
+    bool active = gymMode == 0 && treadmillEnabled && !phone && !menu &&
+                  (!weights && (workout || (workoutScreen && cardio && meterVisible())));
     if (cardio != active)
-      fprintf(stderr, "Native Input cardio active=%d cap=%u\n", active, cap);
+      diag("Native Input cardio active=%d cap=%u\n", active, cap);
     cardio = active;
-    if (!active)
-      meterAt = 0;
+    if (!active && !probingDial) meterAt = 0;
     meterStart();
-    if (workout || weights)
+    if (workout || weights || meterVisible())
       linger = .65;
   }
   linger = fmax(0, linger - dt);
   gymActive = !phone && !menu &&
               (gymMode == 1 || (gymMode == 0 && (hostGym || linger > 0)));
-  if (!gymActive)
-    dropGrip();
-  bool heldNow = gymActive && grip;
+  if (!gymActive) dropGrip();
+  static bool dialWasVisible;
+  bool visible = meterVisible() && gymActive;
+  if (visible != dialWasVisible) {
+    diag("gym dial=%d steps=%d cap=%u probe=%d\n",visible,meterSteps,cardioCap,probingDial);
+    dialWasVisible = visible;
+  }
+  bool heldNow = gymActive && weightMode && grip;
   bool tap = atomic_exchange(&effort, false);
   bool press = gymActive && (push || tap);
-  bool movingTap = cardioTap(meterVisible() && gymActive && !heldNow && !press, dt);
+  bool movingTap = cardioTap(visible && !heldNow && !press, dt);
   press |= movingTap;
   bool ok = true;
   if (heldNow || hadGrip) {
@@ -228,7 +245,7 @@ static void liftTick(double dt) {
     float target = heldNow ? 1000 * lift_position() / travel : 0;
     liftMeter =
         heldNow
-            ? lroundf(liftMeter + (target - liftMeter) * (1 - expf(-dt * 48)))
+            ? lroundf(liftMeter + (target - liftMeter) * (1 - expf(-dt * 18)))
             : 0;
     ok &= control("INPUT_SCRIPT_LT", f);
     ok &= control("INPUT_SCRIPT_RT", f);

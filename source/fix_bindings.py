@@ -41,9 +41,10 @@ def update7(s):
     s=s.replace("INPUT_MAP_MENU_CANCEL = Esc, Tab if RICO_LEGEND_OPEN, M","INPUT_MAP_MENU_CANCEL = Esc, M\n0xb28245d7 = ArrowLeft if RICO_LEGEND_OPEN")
     s=s.replace("INPUT_MAP_MENU_RIGHT = Tab unless RICO_LEGEND_OPEN","INPUT_MAP_MENU_RIGHT = ArrowRight")
     s=s.replace("0x7b247722 = F","0x7b247722 = G")
-    s=s.replace("INPUT_SPECIAL_ABILITY = CapsLock unless INPUT_MAP_MENU_OPTION","INPUT_SPECIAL_ABILITY = CapsLock unless INPUT_MAP_MENU_OPTION + INPUT_SPECIAL_ABILITY_EXIT")
-    s=s.replace("INPUT_SPECIAL_ABILITY_ACTION = CapsLock","INPUT_SPECIAL_ABILITY_ACTION = CapsLock unless INPUT_MAP_MENU_OPTION + INPUT_SPECIAL_ABILITY_EXIT")
-    s=s.replace('INPUT_SPECIAL_ABILITY_EXIT = CapsLock\n','INPUT_SPECIAL_ABILITY_EXIT = CapsLock if INPUT_SPECIAL_ABILITY_EXIT\n')
+    for action in ("INPUT_SPECIAL_ABILITY", "INPUT_SPECIAL_ABILITY_ACTION", "INPUT_SPECIAL_ABILITY_EXIT"):
+        suffix = " unless INPUT_MAP_MENU_OPTION" if action == "INPUT_SPECIAL_ABILITY" else ""
+        default = action + " = CapsLock" + suffix
+        s=s.replace(default+"\n", default+", F10\n")
     if "JF_MAP_UP" not in s:s+="# JF_MAP_UP = ArrowUp\n# JF_MAP_DOWN = ArrowDown\n"
     return s
 

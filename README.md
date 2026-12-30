@@ -1,8 +1,8 @@
-# Native Input 2.5
+# Native Input 2.6.0
 
-# !IMPORTANT!
+## !IMPORTANT!
 
-**Close the game and PengVIn completely before switching keybindings.** The Mods checkbox leaves the selected key file in place. Use **Native Input Setup** to switch both together.
+**Close the game and PengVIn completely before switching keybindings.** The Mods checkbox leaves the selected key file in place. Use **Native Input Setup** to switch both together. If your v2.5 controls are already active, keep your current key file and saved profiles.
 
 ## Install or uninstall keybindings
 
@@ -27,7 +27,7 @@ chmod +x native-input-setup
 ./native-input-setup
 ```
 
-## Native Input v2.5
+## About Native Input
 
 **Author** — nxni21
 
@@ -43,6 +43,9 @@ Setup uses `~/.config/PengVIn/native-input/jf-touch.txt` so existing layouts and
 | --- | --- |
 | Edit a binding | Press **F2**, search for an action, then click its key. Use **+** for a second key or **×** to clear the row. |
 | Use the phone | Middle-click to open, left-click to tap, drag to swipe, scroll to browse and right-click to go back. |
+| Use the phone camera | Press **Up** or **Down** to zoom. Scroll up for the previous filter or down for the next. |
+| Show health and stamina | Press **Z** on foot or in a vehicle. |
+| Toggle Focus | Press **Caps Lock** or **F10** once to enter Focus and again to exit. |
 | Navigate the map | Press **M** or **F1**. Use **F2 → Mouse / Camera** to enable cursor navigation. |
 | Select a weapon | Hold **Tab**, point at a slot and release **Tab**. |
 | Open vehicle settings | Hold **Q**. Scroll between categories and use **Tab** and **E** to browse. |
@@ -51,7 +54,7 @@ If the game uses different keys from F2, close PengVIn and run Setup again with 
 
 ## Reporting issues
 
-Reproduce the issue and send **native-input.log** from **Mods → Native Input → Open folder** (`~/.local/share/PengVIn/mods/.pengvin/data/native-input/`) with a short description of the expected result and the approximate time. The log records build and profile checks, active modes, hooks, and selected input routing decisions. It excludes raw key sequences, typed text, usernames and paths. Nothing is uploaded automatically. The previous session or previous 512 KiB segment is kept as `native-input.log.previous`. A disabled mod cannot create a log.
+Reproduce the issue and send **native-input.log** from **Mods → Native Input → Open folder** (`~/.local/share/PengVIn/mods/.pengvin/data/native-input/`) with a short description of the expected result and the approximate time. The log records build and profile checks, active modes, hooks, and selected input routing decisions. It includes vehicle model IDs and the key codes involved in motorcycle swaps. It does not record typed text or a full history of keystrokes. Nothing is uploaded automatically. The previous session or previous 512 KiB segment is kept as `native-input.log.previous`. A disabled mod cannot create a log.
 
 ## Change the F2 menu shortcut manually
 
@@ -94,8 +97,19 @@ Open **F2 → Settings**. All three switches default to On each session. F3 and 
 
 - **Phone touchscreen On** uses the mouse for taps, drags, scrolling and right-click Back. Press Esc or right-click to go back or exit. Rebind these under **F2 → Phone → Phone back / Exit**.
 - **Phone touchscreen Off** uses the arrows to navigate, Enter to select, and Backspace or Esc to go back. Use the **Use phone** binding to open the phone in either mode.
-- **Gym mouse controls On** detects exercises automatically. Off disables the add-on’s mouse controls during workouts.
-- **Treadmill/cycle function** controls the mouse dial while Gym mouse controls is on. Turn it off to keep the keyboard prompt without disabling weightlifting controls.
+### Lifting weights
+
+With **Gym mouse controls** on, hold the **right mouse button** to grip the weight. Move up to lift and slowly down to lower. Lowering too quickly can drop the weight and cost stamina. Release the button to end the set.
+
+The pink meter to the right of your character tracks your mouse position. The center line marks where you first pressed the button. Move above or below that point to fill the corresponding half of the meter.
+
+To use PengVIn’s typing controls, turn **Gym mouse controls** off before starting a set.
+
+### Treadmill and exercise bike
+
+Enable **Gym mouse controls** and **Treadmill/cycle function**. Move the mouse around the dial without clicking. Start at the top and move clockwise to increase effort. Hold your position to maintain effort or return to the center to rest. The game lowers effort gradually.
+
+The weight meter stays hidden during cardio. The mouse icon and automatic pushes stop when the dial disappears. Turn off **Treadmill/cycle function** to use the keyboard for cardio while keeping mouse controls for weights.
 
 ## Map
 
@@ -117,7 +131,7 @@ Press **M** or **F1** once. Set the game’s View Button to Map. Under **F2 → 
 
 ## Reserved gameplay keys
 
-During normal gameplay, Native Input intercepts **Z, Up, Down and Right** on foot and **Left, Up and Down** while driving to prevent controller shortcuts. These keys remain reserved even if you rebind them in F2 or have no profile. Map and phone navigation still use the arrows. Unassigned **J** and **L** are kept free for other mods.
+During normal gameplay, Native Input intercepts **Up, Down and Right** on foot and **Left, Up and Down** while driving to prevent controller shortcuts. These keys remain reserved even if you rebind them in F2 or have no profile. Map and phone navigation still use the arrows. Unassigned **J** and **L** are kept free for other mods.
 
 ## Customize controls
 
@@ -127,12 +141,13 @@ Search for an action or select a key on the diagram to see what uses it. Click a
 
 - **Phone** — Middle-click to open, left-click to tap, drag to swipe, scroll with the wheel and right-click to go back. Choose **F2 → Settings → Phone touchscreen** to switch input modes.
 - **Take beer** — Press F at the prompt. If you assign the same key to Take beer and camera view, the beer prompt takes priority.
-- **Bicycle** — Hold **W** to pedal, **Shift** to sprint and **S** to brake.
+- **Bicycle** — Hold **W** to pedal, **Shift** to speed up and **S** to brake. Use **Ctrl** for a wheelie.
+- **Motorcycle** — Use **Ctrl** for a wheelie. **Shift** takes over the previous Ctrl action.
+- **Contextual actions** — Left-click to throw a held item, zoom, dance or intimidate when prompted.
 - **Weapon wheel** — Hold Tab, point the visible cursor at a weapon or item and release Tab to select it. Scroll up for the next item or down for the previous one.
 - **Combat** — While aiming with a compatible weapon, press B for the sight. N switches firing mode.
 - **Vehicles** — Hold Mouse 4 and move horizontally to steer. Hold **Q** for the vehicle and radio menu. Scroll between categories. Press **Tab** for the previous station or **E** for the next. Hold Y for radio on foot. Press **R** for melee from a vehicle and **H** for headlights. Use `-` and `=` for radio volume down and up. Previous and next track are unbound by default.
 - **Horn and boost** — Press E to honk. In a nitrous-equipped car, accelerate and press Shift to boost. Restart after changing these bindings.
-- **Gym** — On the treadmill, move the mouse around the dial without clicking. Turn clockwise from the top to increase effort. Hold your position to maintain input or return to the center to rest. The mod samples the game’s ring and sends pushes when it falls below the mouse position. Lowering effort takes time as the game lets the meter fall. The mouse icon and automatic pushes stop when the ring disappears. For weights, hold the right mouse button and move up or down. PengVIn retains its typing prompts.
 
 ## Build and test
 

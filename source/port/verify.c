@@ -6,8 +6,12 @@
 static pengvin_host_api_t api;
 #include "hooks.h"
 #include "map.h"
+static bool equipment(void) { return false; }
 static bool hot;
-static bool cardio;
+static bool menu, phone, gymActive, workoutScreen;
+static int gymMode;
+static bool cardio, movingIcon, weightMode, treadmillEnabled;
+static long dialSeen;
 static bool meterVisible(void) { return cardio; }
 static unsigned cardioCap;
 #include "ring_prompt.h"

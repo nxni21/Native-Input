@@ -3,7 +3,7 @@
 // Only the child class changes. Never edit the game's strings or icon files.
 static bool gymPicture(const char *s, size_t n) {
   const char suffix[] = "input_icons::Main_Button_";
-  if (!meterVisible() || n < sizeof suffix + 8 || memcmp(s, "rico:", 5) ||
+  if (!workoutScreen || weightMode || gymMode != 0 || !treadmillEnabled || menu || phone || n < sizeof suffix + 8 || memcmp(s, "rico:", 5) ||
       memcmp(s + n - 4 - (sizeof suffix - 1), suffix, sizeof suffix - 1))
     return false;
   unsigned id = 0;
@@ -13,9 +13,11 @@ static bool gymPicture(const char *s, size_t n) {
     id = id * 10 + s[i] - '0';
   }
   unsigned cap = cardioCap;
-  if (!cap)
-    return id == 1127 || id == 1126 || id == 1030;
-  return id == 1000 + cap || id == 1030;
+  if (id != 1127 && id != 1032 && id != 1030 && id != (cap ? 1000 + cap : 1126))
+    return false;
+  // The live prompt defines the dial lifetime. Samples only measure fill.
+  dialSeen = milliseconds();
+  return true;
 }
 static bool ringPicture(const char *s, size_t n) {
   static const char suffix[] = "input_icons::Main_Button_";
@@ -53,21 +55,38 @@ static uintptr_t __attribute__((ms_abi))
 ringDefinition(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e,
                uintptr_t arg) {
   Definition next = (Definition)originalDefinition;
-  if ((hot || cardio) && arg) {
+  bool lifting = gymMode == 0 && !menu && !phone && (gymActive || workoutScreen);
+  if ((hot || cardio || lifting) && arg) {
     IconValue value;
     IconString node;
     char name[256];
     if (read_title(arg, (uint8_t *)&value, sizeof value) && value.node &&
         read_title(value.node, (uint8_t *)&node, sizeof node) && node.text &&
         node.length >= 30 && node.length < sizeof name &&
-        read_title(node.text, (uint8_t *)name, node.length) &&
-        ((hot && ringPicture(name, node.length)) ||
-         gymPicture(name, node.length))) {
-      // This build's getDefinition borrows the text synchronously and adds
-      // and drops one temporary node reference. Supply a private string view.
-      static const char empty[] = "flash.display.Sprite";
-      node.text = (uintptr_t)empty;
-      node.length = sizeof empty - 1;
+        read_title(node.text, (uint8_t *)name, node.length)) {
+      name[node.length] = 0;
+      bool wasd = hot && ringPicture(name, node.length);
+      bool dial = !wasd && gymPicture(name, node.length);
+      // Live trigger requests start RICO's typing test. Resolve the cap
+      // directly during lifts, before PengVIn sees a live trigger request.
+      const char *suffix = name + node.length - 4;
+      bool weight = lifting && !hot && !meterVisible() &&
+          !strncmp(name, "rico:", 5) && strstr(name,"input_icons::Main_Button_") &&
+          (!strcmp(suffix,"1035") || !strcmp(suffix,"1037") ||
+           !strcmp(suffix,"1109") || !strcmp(suffix,"1110")) &&
+          (gymActive || equipment());
+      if (!wasd && !dial && !weight)
+        return next(a,b,c,d,e,arg);
+      // RICO's 1000+ wrappers use rico:package::class. Its static art
+      // (700 + 100 + token index) uses the ordinary dotted class name.
+      char *split = strstr(name + 5, "::");
+      if (!split) return next(a,b,c,d,e,arg);
+      memcpy(name + node.length - 4, wasd ? "815" : dial ? "814" : "810", 4);
+      *split = '.';
+      memmove(split + 1, split + 2, strlen(split + 2) + 1);
+      // Hide the fixed drawing only once the movable copy is rendering.
+      node.text = (uintptr_t)(dial && movingIcon ? "flash.display.Sprite" : name + 5);
+      node.length = strlen((const char *)node.text);
       node.refs = 1;
       value.node = (uintptr_t)&node;
       return next(a, b, c, d, e, (uintptr_t)&value);

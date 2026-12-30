@@ -20,7 +20,7 @@ HASHES
   for lib in c m; do ln -s "../lib/x86_64-linux-gnu/lib$lib.so.6" "link/lib$lib.so"; done
 )
 bash build.sh "$@"
-so=../../jf-touch/libjf.so
+so=../../native-input/libni.so
 max=$(objdump -T "$so" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
 echo "Highest required symbol version: $max"
 printf '%s\n' "$max" GLIBC_2.38 | sort -Vc

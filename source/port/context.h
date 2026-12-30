@@ -24,14 +24,18 @@ enum Context {
   VIEWENTER,
   PHONE_AVAILABLE,
   MINI_ACTION, MINI_QUIT, CONTEXT_ACTION,
-  NCTX
+  BIKEBRAKE, CARHORN, FOCUS_EXIT, NCTX
 };
 static const uint32_t idsCtx[NCTX] = {
     0x8fd015d8, 0x6140af6c, 0x8dddc16e, 0xc7b5340a, 0x156f7119,
     0x43dbf61f, 0x6319db71, 0x05ca7c52, 0x9d2aea88, 0xf742c141,
     0xd155cccb, 0x5b9fd4e2, 0x69cf4b1f, 0x7bf44e8b, 0x77e56fb3,
     0xe71f89b8, 0x93d6723f, 0xe31c6a41, 0x8f87bfd6, 0x911cb09e,
-    0x1f65ae1c, 0x5e2d66cd, 0x4cf871d0, 0xaabdb7de, 0xe9094ba0, 0xb73bca77};
+    0x1f65ae1c, 0x5e2d66cd, 0x4cf871d0, 0xaabdb7de, 0xe9094ba0, 0xb73bca77, 0x585e942d, 0x63a0d258, 0x264c5a8e};
+static atomic_bool pedalBike;
+static bool cycling(unsigned ctx) {
+  return pedalBike && (ctx & (1u << VEHACCEL));
+}
 #define GET(a, v) read_title((a), (uint8_t *)&(v), sizeof(v))
 #define BIT(i) (1u << (i))
 // Match JF phone_out. Zoom and the painted phone layer can outlive
@@ -239,7 +243,7 @@ static bool contextKey(unsigned k, bool down, unsigned repeat) {
       long idle = 0;
       if (!atomic_compare_exchange_strong(&requested, &idle, milliseconds()))
         return false; // Preserve manual taps without resetting the retry timer.
-      fprintf(stderr, "JF map request key=%x context=%x\n", k,
+      diag("JF map request context=%x\n",
               (unsigned)mapContext);
     } else if (!movementKey(k))
       requested = 0;
@@ -269,9 +273,9 @@ static bool useView(unsigned ctx, unsigned pulse) {
   return (ctx & BIT(MAPINPUT)) && (pulse == 1 || pulse == 3);
 }
 static unsigned mapPulse(unsigned ctx, long age) {
-  if (!mapGameplay(ctx) || age < 150 || age >= 1085)
+  if (!mapGameplay(ctx) || age < 45 || age >= 1085)
     return 0;
-  if (age < 235)
+  if (age < 130)
     return 1;
   if (age >= 500 && age < 585)
     return 2;
@@ -302,7 +306,7 @@ static void mapViewPoll(unsigned ctx, long now,
   bool sent = send(0x300e, 7, 1.f);
   if (sent)
     release = now + 65;
-  fprintf(stderr, "JF map View retry=%u source=%x sent=%d elapsed=%ld\n", pulse,
+  diag("JF map View retry=%u source=%x sent=%d elapsed=%ld\n", pulse,
           source, sent, now - start);
 }
 static void mapRetry(long now) {
@@ -324,7 +328,7 @@ static void mapRetry(long now) {
     uint64_t args[] = {0, idsCtx[MAPINPUT]}, result[4] = {0};
     if (api.natives.invoke(0x6A8DA5B50C5DE432ULL, args, 2, result, 4) &&
         result[0]) {
-      fprintf(stderr, "JF map INPUT_MAP pressed elapsed=%ld context=%x\n",
+      diag("JF map INPUT_MAP pressed elapsed=%ld context=%x\n",
               now - start, ctx);
       reported = true;
       mapPressAt = now;
@@ -335,7 +339,7 @@ static void mapRetry(long now) {
     return;
   bool sent = controlId(idsCtx[MAPINPUT], 1.f);
   if (start != previousRequest || pulse != lastPulse) {
-    fprintf(stderr,
+    diag(
             "JF map retry=%u elapsed=%ld active=%d invoke=%d context=%x\n",
             pulse, now - start, !!(ctx & BIT(MAPINPUT)), sent, ctx);
     previousRequest = start;
@@ -361,7 +365,10 @@ static void pollOnce(unsigned buttons, int wheel) {
     ctx = 0;
   if (!focused || menu || phone)
     footStart = settingsStart = 0;
+  workoutScreen = (ctx & BIT(MINI_QUIT)) && !(ctx & (BIT(PLAY) | BIT(VEHACCEL) | BIT(MAPMOVE) | BIT(GAMEOK) | BIT(HOTX)));
   carMenu = !!(ctx & (BIT(VEHACCEL) | BIT(RADIOAXIS)));
+  if ((ctx ^ mapContext) & (BIT(PLAY)|BIT(MAPMOVE)|BIT(MAPOK)|BIT(MAPINPUT)|BIT(BIKEBRAKE)))
+    diag("map context=%x gameplay=%d map=%d\n", ctx, mapGameplay(ctx), onMap());
   mapContext = ctx;
   playing = mapGameplay(ctx);
   bool wasHot = hot;
@@ -391,7 +398,7 @@ static void pollOnce(unsigned buttons, int wheel) {
   bool opened = onMap() || (ctx & (BIT(MAPMOVE) | BIT(MAPOK)));
   if (opened || !focused || !playing || now - start >= 2000) {
     if (atomic_compare_exchange_strong(&requested, &start, 0))
-      fprintf(stderr, "JF map %s elapsed=%ld context=%x\n",
+      diag("JF map %s elapsed=%ld context=%x\n",
               opened     ? "opened"
               : !playing ? "left gameplay"
                          : "expired",

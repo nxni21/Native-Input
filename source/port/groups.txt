@@ -213,3 +213,5 @@
 4|Radio / Next tab|0x16f0c00f
 
 5|Car horn|VEH_HORN
+
+2|Take beer|JF_TAKE_BEER

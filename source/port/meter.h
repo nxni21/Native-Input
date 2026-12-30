@@ -1,10 +1,16 @@
 // Sample the game's own fill at the middle of its 10px band. The outer
 // target band and mod overlay are not part of this measurement.
 static atomic_bool treadmillEnabled = true;
-static atomic_long meterAt;
-static bool meterVisible(void) {
+static atomic_long meterAt, dialSeen;
+static atomic_bool probingDial;
+static bool recentDial(void) {
   long seen = meterAt;
-  return treadmillEnabled && cardio && seen && milliseconds() - seen < 250;
+  return seen && milliseconds() - seen < 250;
+}
+static bool meterVisible(void) {
+  long last = dialSeen;
+  return treadmillEnabled && !weightMode && workoutScreen && last &&
+         milliseconds() - last < 110 && !menu && !phone && gymMode == 0;
 }
 static atomic_int meterSteps;
 static atomic_bool meterStop;
@@ -16,8 +22,11 @@ static int meterRead(const uint8_t *rgba) {
     const uint8_t *p = rgba + 4 * i;
     int r = p[0], g = p[1], b = p[2];
     bool lit = r > 185 && ((g > 180 && b > 180) || (r - g > 40 && b > 100));
-    if (p[3] && (lit || (r > 65 && r < 160 && g > 45 && g < 140 && b > 55 &&
-                         b < 150 && r >= g)))
+    // The translucent track reaches RGB 170/153/160 over bright windows.
+    // Keep the red/purple tint check separate from the progress threshold.
+    bool trackPixel = r > 65 && r <= 185 && g > 45 && g < 177 &&
+                      b > 55 && b < 185 && r >= g && b+6 >= g;
+    if (p[3] && (lit || trackPixel))
       track++;
     if (lit && p[3]) {
       if (misses > 3)
@@ -30,16 +39,16 @@ static int meterRead(const uint8_t *rgba) {
 }
 static void meterSample(const uint8_t *rgba) {
   int steps = meterRead(rgba);
-  if (steps < 0) {
-    meterAt = 0;
-    return;
-  }
+  // Keep the last sample through short readback gaps. meterVisible expires it.
+  if (steps < 0) return;
   meterSteps = steps;
   meterAt = milliseconds();
 }
 static void *meterWorker(void *unused) {
+  unsigned band = 0;
+  const float radii[] = {38, 36, 40};
   while (!meterStop) {
-    if (!cardio || !gymActive || !treadmillEnabled) {
+    if ((!probingDial && (!cardio || !gymActive)) || !treadmillEnabled) {
       meterAt = 0;
       usleep(50000);
       continue;
@@ -55,18 +64,20 @@ static void *meterWorker(void *unused) {
     float q = fminf(w / 1920.f, h / 1080.f);
     for (int i = 0; i < 64; i++) {
       float a = (i + .5f) * 2 * M_PI / 64;
-      points[i].x = lroundf(.5f * w + q * (204 + 38 * sinf(a)));
-      points[i].y = lroundf(.5f * h + q * (44 - 38 * cosf(a)));
+      points[i].x = lroundf(.5f * w + q * (204 + radii[band] * sinf(a)));
+      points[i].y = lroundf(.5f * h + q * (44 - radii[band] * cosf(a)));
     }
-    if (api.window.sample_shown(ctx, points, 64, rgba, NULL, NULL) && cardio) {
-      meterSample(rgba);
+    if (api.window.sample_shown(ctx, points, 64, rgba, NULL, NULL) && (cardio || probingDial)) {
+      // Try adjacent radii on a miss, keeping the last good band on a hit.
+      if (meterRead(rgba) < 0) band = (band + 1) % 3;
+      else meterSample(rgba);
     }
     usleep(30000);
   }
   return NULL;
 }
 static void meterStart(void) {
-  if (!meterStarted && api.window.sample_shown && cardio) {
+  if (!meterStarted && api.window.sample_shown && (cardio || probingDial)) {
     meterStop = false;
     meterStarted = pthread_create(&meterThread, NULL, meterWorker, NULL) == 0;
   }

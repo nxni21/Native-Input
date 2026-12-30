@@ -7,6 +7,7 @@ static struct {
 } hornState;
 
 static bool hornDown(int action) {
+  if (binds[action][16] && api.input.is_key_down && api.input.is_key_down(160)) return true;
   if (previous & buttonMask(action))
     return true;
   for (int k = 1; k < 256; k++)
@@ -71,6 +72,13 @@ static void hornTick(void) {
   bool driving = !menu && !phone && !onMap() && !settingsStart &&
                  (mapContext & (1u << VEHACCEL));
   bool boost = driving && hornDown(BOOSTKEY);
+  if (boost && hornDown(FORWARD))
+    control("INPUT_VEH_CAR_BOOST", 1.f);
+  // A held nitrous binding can outlive the throttle edge in RICO.
+  if (boost && !hornDown(FORWARD) && !hornDown(HORNKEY)) {
+    uint64_t args[] = {0, action_id("INPUT_VEH_HORN"), 1}, out[4] = {};
+    hornCall(0xF863094301664992ULL, args, 3, out);
+  }
   bool requestedHorn =
       driving && !boost && hornDown(HORNKEY) && hornDown(FORWARD);
   uint64_t v[4] = {};
@@ -85,7 +93,7 @@ static void hornTick(void) {
     if (!hornCapacity(v, &bits) || !hornSet(v, 0)) {
       static bool warned;
       if (!warned)
-        fprintf(stderr, "Native Input: horn capacity unavailable\n");
+        diag("Native Input: horn capacity unavailable\n");
       warned = true;
       return;
     }

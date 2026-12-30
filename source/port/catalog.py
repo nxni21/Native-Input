@@ -9,6 +9,7 @@ q=lambda x:json.dumps(x,ensure_ascii=False)
 alias=dict(zip('MoveUp MoveDown MoveLeft MoveRight RT LT A LS X Y B RB LB RS View Menu DpadUp DpadDown DpadLeft DpadRight CameraView MouseSteer GymTap BlinkerLeft BlinkerRight'.split(),
 'MOVE_FORWARD MOVE_BACK MOVE_LEFT MOVE_RIGHT PAD_R2 PAD_L2 PAD_CROSS PAD_L3 PAD_SQUARE PAD_TRIANGLE PAD_CIRCLE PAD_R1 PAD_L1 PAD_R3 PAD_VIEW PAD_OPTIONS PAD_DPAD_UP PAD_DPAD_DOWN PAD_DPAD_LEFT PAD_DPAD_RIGHT SWITCH_CAMERA JF_STEER JF_PUSH VEH_INDICATOR_LEFT VEH_INDICATOR_RIGHT'.split()))
 lines=Path('../keys.txt').read_text().replace('# JF_', 'JF_').splitlines()
+lines=[("INPUT_VEH_HORN = E" if l=="INPUT_VEH_HORN = E unless RICO_NITROUS, Shift if RICO_NITROUS" else l) for l in lines]
 def idof(l):return l.removeprefix("# JF off ").partition(' = ')[0].removeprefix('INPUT_')
 ids=list(dict.fromkeys(idof(l) for l in lines if ' = ' in l and (not l.lstrip().startswith('#') or l.startswith('# JF off '))))
 table={}

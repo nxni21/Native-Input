@@ -1,7 +1,7 @@
 #include "input.c"
 #include <assert.h>
 static int labels, keyRects;
-static float topX, topY;
+static float topX, topY, fillY, fillHeight;
 static void draw(uintptr_t u, float x, float y, pengvin_utf8_t s, float f,
                  float r, float g, float b, float a, int32_t align) {
   if (hot) {
@@ -15,6 +15,7 @@ static void draw(uintptr_t u, float x, float y, pengvin_utf8_t s, float f,
 }
 static void rect(uintptr_t u, float x, float y, float w, float h, float r,
                  float g, float b, float a, float radius) {
+  if (w==12) { fillY=y; fillHeight=h; }
   if (hot) {
     assert(w == 17 && h == 17);
     keyRects++;
@@ -292,8 +293,14 @@ static void exercises(void) {
   assert(mouse(0, 2, 0, 0, 0));
   liftTick(.016);
   assert(force[0] == .1f);
+  Surface meter={.width=1920,.height=1080,.text=draw,.rect=rect};
+  drawPanel(0,&meter);
+  assert(fillHeight==0 && fillY==583);
   mouse(0, 2, 0, -90, 0);
   liftTick(.016);
+  assert(liftMeter > 0);
+  drawPanel(0,&meter);
+  assert(fillY < 583 && fabsf(fillY+fillHeight-583)<.01f);
   assert(force[0] == 1 && force[1] == 1);
   assert((jf_input_v7(1) & 65535) == 65535);
   assert(liftMeter > 0 && liftMeter < 750);
@@ -303,6 +310,8 @@ static void exercises(void) {
   mouse(0, 2, 0, 150, 0);
   liftTick(.016);
   assert(force[1] == 0 && force[4] == 0);
+  drawPanel(0,&meter);
+  assert(fillY==583 && fillHeight>0);
   key(0, 'E', true, 0, 0);
   liftTick(.016);
   assert(force[4] == 1);
@@ -315,7 +324,7 @@ static void exercises(void) {
   sent = 0;
   assert(!mouse(0, 2, 0, 12, 0));
   liftTick(.016);
-  assert(!sent);
+  assert(!sent && !liftMeter && !grip);
   puts("Grip, lift, controlled descent, drop, LMB/E and release passed");
 }
 
@@ -376,16 +385,32 @@ static void testRingPrompt(void) {
       IconString node = {
           .text = (uintptr_t)names[i], .length = strlen(names[i]), .refs = 5};
       IconValue value = {.type = 12, .node = (uintptr_t)&node};
-      expectedClass = active && i < 2 ? "flash.display.Sprite" : names[i];
+      expectedClass = active && i < 2 ? (i ? "ui.input_icons.Main_Button_815" :
+          "input_icons.Main_Button_815") : names[i];
       assert(ringDefinition(1, 2, 3, 4, 5, (uintptr_t)&value) == 77);
       assert(node.text == (uintptr_t)names[i] && node.refs == 5 &&
              value.node == (uintptr_t)&node);
     }
   }
   hot = false;
+  for (int i = 0; i < 4; i++) {
+    const char *name = i < 2 ? "rico:input_icons::Main_Button_1035" :
+                              "rico:input_icons::Main_Button_1127";
+    IconString node = {.text=(uintptr_t)name,.length=strlen(name),.refs=5};
+    IconValue value = {.type=12,.node=(uintptr_t)&node};
+    gymMode = i == 1 ? 2 : 0;
+    gymActive = true;
+    workoutScreen = cardio = i == 2;
+    meterAt = milliseconds();
+    expectedClass = i == 0 ? "input_icons.Main_Button_810" :
+                    i == 2 ? "input_icons.Main_Button_814" : name;
+    assert(ringDefinition(1,2,3,4,5,(uintptr_t)&value) == 77);
+  }
+  meterAt = 0;
+  gymActive = false;
   api.memory.read = NULL;
   originalDefinition = 0;
-  puts("Hotwire-only W suppression and original icon restoration passed");
+  puts("Stock WASD, mouse, gym trigger and icon restoration passed");
 }
 static unsigned mapCalls;
 static bool mapInvoke(uint64_t h, const uint64_t *args, size_t n, uint64_t *out,
@@ -421,6 +446,10 @@ int main() {
   testRingPrompt();
   loadprofile();
   snapshot();
+  assert(binds[TAKEBEER]['F']);
+  assert(idsCtx[BIKEBRAKE] == action_id("INPUT_VEH_PUSHBIKE_FRONT_BRAKE"));
+  assert(binds[PAUSEKEY][27]);
+  assert(binds[FRONTSELECT][13]);
   assert(binds[OPENMAP]['M']);
   playing = true;
   for (int i = 0; i < 3; i++) {
@@ -432,7 +461,7 @@ int main() {
   playing = false;
   assert(idsCtx[MAPINPUT] == action_id("INPUT_MAP"));
   unsigned play = 0x1f9, pause = 0x1d8, opened = 0x126;
-  assert(!mapPulse(play, 400) && mapPulse(play, 155) == 1 &&
+  assert(!mapPulse(play, 400) && mapPulse(play, 55) == 1 &&
          mapPulse(play, 515) == 2 && mapPulse(play, 1005) == 3);
   assert(!mapPulse(play, 600) && !mapPulse(play, 2000));
   for (long ms = 0; ms < 2100; ms++) {
@@ -450,12 +479,12 @@ int main() {
   requested = 10000;
   unsigned active = play | (1u << MAPINPUT);
   // A retry on the same poll as the physical key can swallow a single tap.
-  for (long ms = 0; ms < 150; ++ms) {
+  for (long ms = 0; ms < 45; ++ms) {
     mapViewPoll(active, 10000 + ms, mockView);
     assert(!mapPulse(active, ms) && !viewEdges);
   }
-  mapViewPoll(active, 10151, mockView);
-  mapViewPoll(active, 10175, mockView);
+  mapViewPoll(active, 10051, mockView);
+  mapViewPoll(active, 10075, mockView);
   assert(viewEdges == 1);
   mapViewPoll(opened, 10190, mockView);
   mapViewPoll(active, 10510, mockView);
@@ -548,7 +577,16 @@ int main() {
          !owner[find("INPUT_SPECIAL_ABILITY_EXIT")]);
   for (int i = 1; i <= count; i++)
     assert(strcmp(names[i], "Focus mode / Toggle"));
-  puts("Focus Action retained, Toggle absent from catalog");
+  assert(uses(focusAction, "F10"));
+  sel = focusAction;
+  slot = 1;
+  changeBinding(REPLACE, "F11");
+  assert(uses(sel, "F11") && !uses(sel, "F10"));
+  assert(!strcmp(rows[find("INPUT_SPECIAL_ABILITY")], "INPUT_SPECIAL_ABILITY = CapsLock unless INPUT_MAP_MENU_OPTION, F11"));
+  assert(!strcmp(rows[find("INPUT_SPECIAL_ABILITY_EXIT")], "INPUT_SPECIAL_ABILITY_EXIT = CapsLock, F11"));
+  changeBinding(RESET, "");
+  assert(uses(sel, "F10"));
+  puts("Focus secondary synced and reset, Toggle absent from catalog");
   for (int r = 2; r < savedRows; r++) {
     if (isid(rows[r], "INPUT_SPECIAL_ABILITY") ||
         isid(rows[r], "INPUT_SPECIAL_ABILITY_EXIT"))
@@ -565,21 +603,7 @@ int main() {
   for (int i = 0; i < 4; i++)
     snprintf(cue[i], 24, "%s", label(primary[dirs[i]]));
   overlay(0, &rings);
-  assert(labels == 4 && keyRects == 4);
-  float startX = topX, startY = topY;
-  ringMask = 9;
-  usleep(75000);
-  overlay(0, &rings);
-  assert(topX > startX && topY < startY);
-  ringMask = 6;
-  usleep(75000);
-  overlay(0, &rings);
-  assert(topX < startX && topY > startY);
-  ringMask = 0;
-  usleep(140000);
-  overlay(0, &rings);
-  assert(fabsf(topX - startX) <= 1 && fabsf(topY - startY) <= 1);
-  puts("WASD diagonal movement and recentering passed");
+  assert(!labels && !keyRects); // RICO draws the moving cue once.
   hot = false;
   labels = 0;
   menu = true;
@@ -722,6 +746,12 @@ int main() {
     changeBinding(RESET, "");
     assert(keyCount[i] == initialCount && !changed[i]);
   }
+  char sharedFile[4200];
+  snprintf(sharedFile, sizeof sharedFile, "%s.test-export", path);
+  assert(shareBindings(sharedFile, false));
+  assert(shareBindings(sharedFile, true));
+  for (int r = 0; r < savedRows; r++) assert(!strcmp(nextRows[r], rows[r]));
+  unlink(sharedFile);
   jump(owner[find("INPUT_SCRIPT_RDOWN")]);
   changeBinding(REPLACE, "F");
   snapshot();

@@ -1,7 +1,7 @@
-name = "Native Input 2.0.4"
-version = "2.0.4"
-author = "jfmmm (upstream), nxni21 (Linux adaptation)"
+name = "Native Input"
+version = "2.6.0"
+author = "nxni21"
 description = "Custom keyboard and mouse controls, shareable binding profiles, phone touch and mouse map navigation."
-library = "libjf.so"
+library = "libni.so"
 enabled = false
 abi = "1.6"

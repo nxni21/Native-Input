@@ -45,8 +45,51 @@ static void jfClip(uintptr_t u, float x, float y, float w, float h) {
 }
 static void jfUnclip(uintptr_t u) { cairo_restore(c); }
 
+static void paintLayer(cairo_t *cr, const short points[][2], size_t count, double shade) {
+  cairo_set_source_rgb(cr, shade, shade, shade);
+  for (size_t i=0; i<count; i++) cairo_line_to(cr,points[i][0],points[i][1]);
+  cairo_close_path(cr);
+  cairo_fill(cr);
+}
+#include "dial_art.h"
+static bool drawDial(Surface *o) {
+  static uint32_t id;
+  if (!o || !o->canvas_create || !o->canvas_update || !o->canvas_draw ||
+      !o->canvas_destroy) return false;
+  if (!gymActive || menu || phone || !meterVisible()) {
+    if (id) o->canvas_destroy(o->ctx,id);
+    id=0;
+    return false;
+  }
+  if (!id) {
+    enum { N=96 };
+    unsigned char pixels[N*N*4] = {0};
+    cairo_surface_t *surface = cairo_image_surface_create_for_data(pixels,CAIRO_FORMAT_ARGB32,N,N,N*4);
+    cairo_t *cr = cairo_create(surface);
+    cairo_scale(cr,N/1280.,N/1280.);
+    mouseLayers(cr);
+    cairo_destroy(cr);
+    cairo_surface_flush(surface);
+    cairo_surface_destroy(surface);
+    // Grayscale artwork, unpremultiply before upload.
+    for (int i=0;i<N*N*4;i+=4) if (pixels[i+3])
+      pixels[i]=pixels[i+1]=pixels[i+2]=pixels[i]*255/pixels[i+3];
+    id=o->canvas_create(o->ctx,N,N);
+    if (!id) return false;
+    if (!o->canvas_update(o->ctx,id,pixels,sizeof pixels,N*4)) {
+      o->canvas_destroy(o->ctx,id);
+      id=0;
+      return false;
+    }
+  }
+  float q=fminf(o->width/1920.f,o->height/1080.f);
+  float x=o->width*.5f+(204+18*dialX)*q, y=o->height*.5f+(44+18*dialY)*q;
+  return o->canvas_draw(o->ctx,id,x-15*q,y-15*q,30*q,30*q,1,1,1,1);
+}
+
 // Keep font metrics consistent across all F2 sizes. Native HUD is the fallback.
 static void overlay(uintptr_t u, Surface *o) {
+  movingIcon = drawDial(o);
   static uint32_t tiles[4];
   static int prevW, prevH;
   static cairo_surface_t *surface;

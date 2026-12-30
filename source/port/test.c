@@ -2,6 +2,9 @@
 #include <assert.h>
 #include <dlfcn.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 static bool held[256], focused = true;
 static bool focus(void) { return focused; }
 static bool inject(uintptr_t ctx, uint8_t k, bool down) {
@@ -14,8 +17,12 @@ int main(int argc, char **argv) {
   assert(so);
   pengvin_mod_entry_fn start = dlsym(so, "pengvin_mod_entry");
   assert(start);
+  char dir[4096], log[4200];
+  snprintf(dir, sizeof dir, "%s/data", getenv("HOME"));
+  snprintf(log, sizeof log, "%s/native-input.log", dir);
   pengvin_host_api_t h = {.size = sizeof h,
                           .toast = toast,
+                          .data_dir = {(const uint8_t *)dir, strlen(dir)},
                           .input.window_focused = focus,
                           .input_ext.inject_key = inject};
   pengvin_mod_callbacks_t cb = {0};
@@ -36,6 +43,7 @@ int main(int argc, char **argv) {
   cb.tick(0, 2, .016, true);
   cb.shutdown(0);
   assert(!held['A']);
+  assert(access(log, R_OK) == 0);
   dlclose(so);
   puts("ABI and input tests passed");
 }

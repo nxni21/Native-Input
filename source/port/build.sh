@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 inc="$HOME/.local/share/PengVIn/current/source/crates/pengvin-mod/include"
-out=../../jf-touch
+out=../../native-input
 mkdir -p "$out"
 rustc +stable --edition 2024 -O --crate-type staticlib -C panic=abort -C relocation-model=pic lib.rs -o libport.a
 flags=($(pkg-config --cflags --libs cairo) -I"$inc" bridge.S libport.a -Wl,--exclude-libs,ALL,-z,defs -lm -ldl -pthread)
@@ -12,16 +12,16 @@ if [[ -n ${GLIBC_ROOT:-} ]]; then
           -Wl,--allow-shlib-undefined)
 fi
 gcc verify.c "${flags[@]}" -o verify
-gcc -Wall -Werror -fPIC -shared -O2 -Wl,--version-script=exports.map input.c "${flags[@]}" -o "$out/libjf.so"
-strip --strip-unneeded "$out/libjf.so"
-exports=$(nm -D --defined-only --format=just-symbols "$out/libjf.so")
+gcc -Wall -Werror -fPIC -shared -O2 -Wl,--version-script=exports.map input.c "${flags[@]}" -o "$out/libni.so"
+strip --strip-unneeded "$out/libni.so"
+exports=$(nm -D --defined-only --format=just-symbols "$out/libni.so")
 [[ $exports == pengvin_mod_entry ]] || { echo "Unexpected exports: $exports" >&2; exit 1; }
 gcc -I"$inc" test.c -ldl -o test
 gcc -I"$inc" test_panel.c "${flags[@]}" -o panel
 tmp=$(mktemp -d)
 mkdir -p "$tmp/.config/PengVIn/native-input"
 cp ../keys.txt "$tmp/.config/PengVIn/native-input/jf-touch.txt"
-HOME="$tmp" ./test "$out/libjf.so"
+HOME="$tmp" ./test "$out/libni.so"
 HOME="$tmp" ./panel
 for suite in test_call test_horn test_cardio; do
   gcc -I. "$suite.c" "${flags[@]}" -o "$tmp/$suite"

@@ -28,7 +28,7 @@ enum Shortcut {
   FOOTMENU,
   SCOPEKEY,
   AIMKEY,
-  HORNKEY, BOOSTKEY, DIGITKEY, INTERACTKEY,
+  HORNKEY, BOOSTKEY, DIGITKEY, INTERACTKEY, USEITEM, PAUSEKEY, FRONTSELECT, TAKEBEER, BIKEFAST, POVKEY, FOCUSKEY,
   NSHORT
 };
 static atomic_bool assignedJ, assignedL;
@@ -91,7 +91,9 @@ static void captureBindings(bool live) {
                        "INPUT_PLAYER_MENU",
                        "INPUT_TOGGLE_WEAPON_SCOPE",
                        "PAD_L2", "INPUT_VEH_HORN", "INPUT_VEH_CAR_BOOST",
-                       "INPUT_MINIGAME_ACTION", "INPUT_CONTEXT"};
+                       "INPUT_MINIGAME_ACTION", "INPUT_CONTEXT", "0x7e29e406",
+                       "INPUT_FRONTEND_PAUSE", "INPUT_FRONTEND_ACCEPT",
+                       "JF_TAKE_BEER", "INPUT_VEH_PUSHBIKE_SPRINT", "INPUT_SWITCH_CAMERA", "INPUT_SPECIAL_ABILITY_ACTION"};
   for (int i = 0; i < NSHORT; i++) {
     if (live && strncmp(ids[i], "JF_", 3))
       continue;

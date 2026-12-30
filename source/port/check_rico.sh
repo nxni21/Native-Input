@@ -14,6 +14,12 @@ sed -n "$ranges" "$k" |sed -E 's/tracing::warn!\(.*\)/panic!("invalid or dropped
 cat <<'RS'
 fn main(){
  let text=std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();
+ if std::env::args().nth(2).as_deref()==Some("--custom"){
+    let p=parse_key_binds_file(&text,&[]);
+    assert!(p.count()>0 && p.conditions.len()<=STAND_INS);
+    println!("Custom PengVIn profile parsed, {} records, {} of {} stand-ins",p.count(),p.conditions.len(),STAND_INS);
+    return;
+ }
  let swapped_input=text.contains("INPUT_SELECT_NEXT_WHEEL = E!");
  let (switch,use_item)=if swapped_input{(69,82)}else{(82,69)};
  let swapped=text.replace("SELECT_NEXT_WHEEL = R!", "SELECT_NEXT_WHEEL = E!").replace("0xca856cec = E if","0xca856cec = R if");
@@ -41,16 +47,9 @@ fn main(){
  let toggle=joaat("INPUT_SPECIAL_ABILITY");
  let exit=joaat("INPUT_SPECIAL_ABILITY_EXIT");
  let action=joaat("INPUT_SPECIAL_ABILITY_ACTION");
- assert_eq!(list(action),vec![0x14]);
- let rule=p.condition(p.keys(action)[0]).unwrap();
- assert!(rule.2.contains(&u64::from(exit)));
+ for id in [toggle,exit,action] { assert_eq!(list(id),vec![0x14,0x79]); }
+ let rule=p.condition(p.keys(toggle)[0]).unwrap();
  assert!(rule.2.contains(&u64::from(joaat("INPUT_MAP_MENU_OPTION"))));
- for id in [toggle,exit]{
-  assert_eq!(p.keys(id).len(),1);
-  let guard=p.condition(p.keys(id)[0]).unwrap();
-  assert_ne!(guard.0,0xa0);
-  assert!(guard.2.contains(&(IF_MARK|u64::from(toggle))) && guard.2.contains(&u64::from(toggle)));
- }
  assert!(list(joaat("INPUT_SPRINT")).contains(&0xa0));
  let equip=p.condition(p.keys(0xca856cec)[1]).unwrap();
  assert_eq!(equip.2[0],IF_MARK|u64::from(joaat("RICO_WEAPON_WHEEL_OPEN")));
@@ -64,4 +63,4 @@ fn main(){
 RS
 } > "$t/check.rs"
 rustc +stable -A unreachable_code --edition 2024 "$t/check.rs" -o "$t/check"
-"$t/check" "$1"
+"$t/check" "$1" "${2:-}"

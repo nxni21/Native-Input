@@ -1,4 +1,4 @@
-// The editable profile is a private copy, never the user's TrueKeys original.
+// Keep the editable profile separate from the packaged defaults.
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static char path[4096], rows[800][512], names[800][128], query[40], info[128];
 static int savedRows;
@@ -198,6 +198,38 @@ static bool encodeHorn(char out[512], const char *horn, const char *boost) {
   }
   return true;
 }
+// RICO reads its own file before loading mods. Detect the common case
+// where the editor and the running game are pointed at different profiles.
+static bool profileMismatch(void) {
+  const char *override = getenv("NATIVE_INPUT_PROFILE");
+  if (override) return strcmp(override, path) != 0;
+  char file[4096], line[8192];
+  if (!getenv("HOME")) return false;
+  snprintf(file, sizeof file, "%s/.config/PengVIn/config.toml", getenv("HOME"));
+  FILE *f = fopen(file, "r");
+  if (!f) return false;
+  bool input = false, mismatch = true;
+  while (fgets(line, sizeof line, f)) {
+    char *s = line + strspn(line, " \t");
+    if (*s == '[') input = !strncmp(s, "[input]", 7);
+    if (input && !strncmp(s, "key_binds", 9)) {
+      char *eq = strchr(s, '=');
+      if (!eq) continue;
+      char *v = eq + 1 + strspn(eq + 1, " \t");
+      if (*v != '"' && *v != 39) continue;
+      char *end = strchr(v+1, *v);
+      if (end) {
+        *end = 0;
+        mismatch = strcmp(v+1, path) != 0;
+      }
+    }
+  }
+  fclose(f);
+  return mismatch;
+}
+static bool optionalRow(int r) {
+  return isid(rows[r], "JF_PHONE_BACK") || isid(rows[r], "JF_TAKE_BEER");
+}
 static void loadprofile(void) {
   if (!getenv("HOME"))
     return;
@@ -205,8 +237,14 @@ static void loadprofile(void) {
            getenv("HOME"));
   FILE *f = fopen(path, "r");
   if (!f) {
-    strcpy(info, "Missing JF binding profile");
-    return;
+    // Accept a manually copied keys.txt too. Do not rename or overwrite it.
+    snprintf(path, sizeof path, "%s/.config/PengVIn/native-input/keys.txt",
+             getenv("HOME"));
+    f = fopen(path, "r");
+    if (!f) {
+      strcpy(info, "Copy keys.txt as native-input/jf-touch.txt and select it in PengVIn.");
+      return;
+    }
   }
   while (savedRows < 790 && fgets(rows[savedRows], 512, f)) {
     char *r = rows[savedRows++];
@@ -227,9 +265,13 @@ static void loadprofile(void) {
     hasBack |= isid(rows[r], "JF_PHONE_BACK");
   if (!hasBack && savedRows && safe)
     strcpy(rows[savedRows++], "JF_PHONE_BACK = Esc, RightClick");
+  bool hasBeer = false;
+  for (int r = 0; r < savedRows; r++) hasBeer |= isid(rows[r], "JF_TAKE_BEER");
+  if (!hasBeer && savedRows && safe) strcpy(rows[savedRows++], "JF_TAKE_BEER = F");
   memcpy(startup, rows, sizeof rows);
   // Older 2.0 profiles have five extra records. Preserve the line numbers
   // used by local slot files while retiring the actual RICO assignments.
+  if (profileMismatch()) safe = false;
   if (safe) {
     bool migrate = false;
     memcpy(nextRows, rows, sizeof rows);
@@ -359,13 +401,15 @@ static bool commit(char next[][512]) {
     }
     r++;
   }
-  if (r + 1 == savedRows && !strcmp(rows[r], "JF_PHONE_BACK = Esc, RightClick"))
+  while (r < savedRows && (!strcmp(rows[r], "JF_PHONE_BACK = Esc, RightClick") || !strcmp(rows[r], "JF_TAKE_BEER = F")))
     r++;
   bool same = r == savedRows && !ferror(old);
   fclose(old);
   if (!same)
     return false;
-  return writeProfile(path, next);
+  bool ok = writeProfile(path, next);
+  diag("profile save success=%d\n", ok);
+  return ok;
 }
 static bool writeProfile(const char *dest, char next[][512]) {
   int r;
@@ -573,7 +617,35 @@ static bool validBindings(char next[][512]) {
   }
   return true;
 }
+// Keep the two internal Focus actions aligned with the single editable F2 row.
+static void syncFocus(char next[][512]) {
+  int action = -1, toggle = -1, exitRow = -1;
+  for (int r = 0; r < savedRows; ++r) {
+    if (isid(next[r], "INPUT_SPECIAL_ABILITY_ACTION")) action = r;
+    if (isid(next[r], "INPUT_SPECIAL_ABILITY")) toggle = r;
+    if (isid(next[r], "INPUT_SPECIAL_ABILITY_EXIT")) exitRow = r;
+  }
+  if (action < 0 || toggle < 0 || exitRow < 0) return;
+  char *eq = strstr(next[action], " = ");
+  if (!eq) return;
+  if (next[action][0] == '#') {
+    strcpy(next[toggle], "# JF off INPUT_SPECIAL_ABILITY = Unbound");
+    strcpy(next[exitRow], "# JF off INPUT_SPECIAL_ABILITY_EXIT = Unbound");
+    return;
+  }
+  char primary[32] = "", secondary[32] = "";
+  if (sscanf(eq + 3, "%31[^ ,!^@#]", primary) != 1) return;
+  char *comma = strchr(eq, ',');
+  if (comma) sscanf(comma + 1, " %31[^ ,!^@#]", secondary);
+  if (!comma && strstr(eq, " unless INPUT_MAP_MENU_OPTION + INPUT_SPECIAL_ABILITY_EXIT"))
+    strcpy(secondary, !strcmp(primary, "F10") ? "CapsLock" : "F10");
+  const char *sep = *secondary ? ", " : "";
+  snprintf(next[action], 512, "INPUT_SPECIAL_ABILITY_ACTION = %s%s%s", primary, sep, secondary);
+  snprintf(next[toggle], 512, "INPUT_SPECIAL_ABILITY = %s unless INPUT_MAP_MENU_OPTION%s%s", primary, sep, secondary);
+  snprintf(next[exitRow], 512, "INPUT_SPECIAL_ABILITY_EXIT = %s%s%s", primary, sep, secondary);
+}
 static void applyBindings(char next[][512]) {
+  syncFocus(next);
   if (!validBindings(next))
     return;
   if (!commit(next)) {
@@ -760,7 +832,7 @@ static bool readSlot(FILE *f) {
   for (int r = 0; r < savedRows; r++) {
     char *s = nextRows[r];
     if (!fgets(s, 512, f)) {
-      if (!feof(f) || !isid(rows[r], "JF_PHONE_BACK"))
+      if (!feof(f) || !optionalRow(r))
         return false;
       strcpy(s, rows[r]);
       continue;
@@ -870,7 +942,7 @@ static bool importBackup(FILE *f, bool legacy) {
     }
   }
   for (int r = 0; r < savedRows; r++)
-    if (owner[r] && !seen[r] && !isid(rows[r], "JF_PHONE_BACK"))
+    if (owner[r] && !seen[r] && !optionalRow(r))
       return false;
   return !ferror(f);
 }
@@ -933,7 +1005,7 @@ static bool shareBindings(const char *dest, bool importing) {
              isid(line, "INPUT_VEH_PREV_RADIO") || isid(line, "0xe2b557a3") ||
              isid(line, "INPUT_HUD_QUICK_SELECT_NEXT_ITEM") ||
              isid(line, "INPUT_HUD_QUICK_SELECT_PREV_ITEM"));
-    if (!ok && feof(f) && isid(rows[r], "JF_PHONE_BACK")) {
+    if (!ok && feof(f) && optionalRow(r)) {
       ok = true;
       continue;
     }
@@ -1040,6 +1112,7 @@ static void settingsClick(void) {
     shiftX = shiftY = 0;
   if (tab == 3 && over(24, 382, 552, 28)) {
     treadmillEnabled = px >= 300;
+    dialSeen = 0;
     meterAt = 0;
   }
   if (tab == 3 && over(24, 464, 552, 30)) {
@@ -1578,48 +1651,13 @@ static void drawPanel(uintptr_t u, Surface *o) {
     return;
   screenW = o->width;
   screenH = o->height;
-  if (!menu && meterVisible() && gymActive && !phone) {
-    float q = o->height / 1080.f;
-    float cx = o->width * .5f + 204*q, cy = 584*q;
-    float x = cx + dialX * 18*q, y = cy + dialY * 18*q;
-    // A small outlined mouse, with no opaque cover over the ring.
-    o->rect(o->ctx,x-10*q,y-15*q,20*q,30*q,RGB(0x18151c),1,10*q);
-    o->rect(o->ctx,x-8*q,y-13*q,16*q,26*q,RGB(WHITE),1,8*q);
-    o->rect(o->ctx,x-8*q,y-2*q,16*q,1.5*q,RGB(0x18151c),1,0);
-    o->rect(o->ctx,x-q,y-13*q,2*q,12*q,RGB(0x18151c),1,0);
-    o->rect(o->ctx,x-2*q,y-10*q,4*q,7*q,RGB(0x18151c),1,2*q);
-  }
-  if (!menu && hot && !phone) {
-    float q = o->height / 1440.f, cx = roundf(o->width * .5f - 75 * q),
-          cy = roundf(725 * q);
-    unsigned mask = ringMask;
-    float dx = !!(mask & 8) - !!(mask & 2), dy = !!(mask & 4) - !!(mask & 1);
-    float travel = dx && dy ? 6.36f : 9.f;
-    static _Thread_local float sx, sy;
-    static _Thread_local long last;
-    long now = milliseconds();
-    float blend = 1 - expf(-(now - last) / 32.f);
-    last = now;
-    sx += (dx * travel - sx) * blend;
-    sy += (dy * travel - sy) * blend;
-    float tw = 0, th = 16 * q;
-    if (o->measure)
-      o->measure(o->ctx, PENGVIN_UTF8_LIT("W"), 1, &tw, &th);
-    float scale = th > 0 ? 16 * q / th : q;
-    for (int i = 0; i < 4; i++) {
-      float x = cx + (sx + (i ? i - 2 : 0) * 19) * q,
-            y = cy + (sy + (i ? 7 : -12)) * q;
-      bool pressed = mask & (1 << i);
-      o->rect(o->ctx, x - 8.5f * q, y - 8.5f * q, 17 * q, 17 * q,
-              RGB(pressed ? 0xec4482 : 0xffacc9), 1, 3 * q);
-      pengvin_utf8_t t = {(const uint8_t *)cue[i], strlen(cue[i])};
-      float w = 9 * q * t.len, h = 16 * q;
-      if (o->measure)
-        o->measure(o->ctx, t, scale, &w, &h);
-      float fit = w > 15 * q ? 15 * q / w : 1;
-      o->text(o->ctx, roundf(x - w * fit / 2), roundf(y - h * fit / 2), t,
-              scale * fit, RGB(pressed ? WHITE : 0x251821), 1, 0);
-    }
+  if (!menu && !phone && gymActive && weightMode && grip && gymMode == 0 && !meterVisible()) {
+    float q = fminf(o->width / 1920.f, o->height / 1080.f);
+    float x = roundf(o->width * .804f), y = roundf(o->height * .54f);
+    float half = 84*q, level = fminf(1, fmaxf(-1, liftMeter / 1000.f));
+    o->rect(o->ctx,x-8*q,y-half,16*q,2*half,RGB(0x20121d),.84f,0);
+    o->rect(o->ctx,x-6*q,y-fmaxf(0,level)*(half-2*q),12*q,fabsf(level)*(half-2*q),RGB(0xeb6a7c),1,0);
+    o->rect(o->ctx,x-8*q,y-q,16*q,2*q,RGB(0xffedf6),1,0);
   }
   if (!menu)
     return;
@@ -1639,7 +1677,7 @@ static void drawPanel(uintptr_t u, Surface *o) {
   font = 19 * z / (h > 0 ? h : 19);
   box(o, 0, 0, width, 800, 0x372450, .93);
   box(o, 0, 0, width, 58, INK, .75);
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.0.4", WHITE, 28);
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.0", WHITE, 28);
   MID(width - 58, 0, 58, 58, "×", WHITE, 32);
   const char *tabs[] = {"KEY BINDINGS", "MOUSE / CAMERA", "STEERING",
                         "SETTINGS", "LAB"};
