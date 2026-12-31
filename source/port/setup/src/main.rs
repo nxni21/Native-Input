@@ -13,6 +13,23 @@ fn save(path: &Path, data: &[u8]) -> Result<()> {
     tmp.persist(path)?;
     Ok(())
 }
+fn standard_table(doc: &mut DocumentMut, name: &str) -> Result<()> {
+    match doc.get(name) {
+        None => doc[name] = toml_edit::table(),
+        Some(item) if item.is_table() => doc[name].as_table_mut().unwrap().set_implicit(false),
+        Some(item) if item.is_inline_table() => {
+            let table = item.as_inline_table().unwrap().clone().into_table();
+            doc[name] = toml_edit::Item::Table(table);
+            doc.as_table_mut()
+                .key_mut(name)
+                .unwrap()
+                .leaf_decor_mut()
+                .set_suffix("");
+        }
+        _ => return Err(format!("Expected a table for {name}").into()),
+    }
+    Ok(())
+}
 fn apply(home: &Path, folder: &Path, choice: &str) -> Result<()> {
     let enable = choice != "2";
     let config = home.join(".config/PengVIn");
@@ -34,6 +51,8 @@ fn apply(home: &Path, folder: &Path, choice: &str) -> Result<()> {
     let old = fs::read_to_string(&state)?;
     let mut doc = original.parse::<DocumentMut>()?;
     let mut mods = old.parse::<DocumentMut>()?;
+    standard_table(&mut doc, "input")?;
+    standard_table(&mut mods, "enabled")?;
     let input = doc.get("input");
     let key = input.and_then(|i| i.get("key_binds"));
     let current = match key {
@@ -78,17 +97,27 @@ fn apply(home: &Path, folder: &Path, choice: &str) -> Result<()> {
         if !profile.is_file() {
             return Err("Missing Native Input profile.".into());
         }
-        // Upgrade the original guarded Focus defaults only. Preserve slot row numbers.
+        // Upgrade only unchanged Focus and horizontal menu defaults. Preserve slot row numbers.
         if choice == "1" {
             let text = fs::read_to_string(&profile)?;
             let before = "INPUT_SPECIAL_ABILITY = CapsLock if INPUT_SPECIAL_ABILITY unless INPUT_SPECIAL_ABILITY\nINPUT_SPECIAL_ABILITY_ACTION = CapsLock unless INPUT_MAP_MENU_OPTION + INPUT_SPECIAL_ABILITY_EXIT\nINPUT_SPECIAL_ABILITY_EXIT = CapsLock if INPUT_SPECIAL_ABILITY unless INPUT_SPECIAL_ABILITY";
             let after = "INPUT_SPECIAL_ABILITY = CapsLock unless INPUT_MAP_MENU_OPTION, F10\nINPUT_SPECIAL_ABILITY_ACTION = CapsLock, F10\nINPUT_SPECIAL_ABILITY_EXIT = CapsLock, F10";
-            if text.contains(before) {
-                let backup_path = root.join("jf-touch.before-focus.txt");
+            let updated = text
+                .replacen(before, after, 1)
+                .replace(
+                    "INPUT_GAME_MENU_LEFT = WheelUp\nINPUT_GAME_MENU_LEFT = ArrowLeft\n",
+                    "INPUT_GAME_MENU_LEFT = ArrowLeft\nINPUT_GAME_MENU_LEFT = WheelUp\n",
+                )
+                .replace(
+                    "INPUT_GAME_MENU_RIGHT = WheelDown\nINPUT_GAME_MENU_RIGHT = ArrowRight\n",
+                    "INPUT_GAME_MENU_RIGHT = ArrowRight\nINPUT_GAME_MENU_RIGHT = WheelDown\n",
+                );
+            if updated != text {
+                let backup_path = root.join("jf-touch.before-2.6.1.txt");
                 if !backup_path.exists() {
                     save(&backup_path, text.as_bytes())?;
                 }
-                save(&profile, text.replacen(before, after, 1).as_bytes())?;
+                save(&profile, updated.as_bytes())?;
             }
         }
         if !managed {
@@ -148,7 +177,7 @@ fn run() -> Result<()> {
     if folder.file_name().and_then(|s| s.to_str()) != Some("native-input") {
         return Err("Run from the installed native-input folder.".into());
     }
-    println!("Native Input v2.6.0  •  Keybindings\n\nClose PengVIn before continuing.\n\n  1   Install     Use Native Input controls\n  2   Uninstall   Restore previous controls\n  0   Cancel\n\nYour saved profiles and mod files will be kept.\n");
+    println!("Native Input v2.6.1  •  Keybindings\n\nClose PengVIn before continuing.\n\n  1   Install     Use Native Input controls\n  2   Uninstall   Restore previous controls\n  0   Cancel\n\nYour saved profiles and mod files will be kept.\n");
     print!("Choose [1, 2 or 0]  ");
     io::stdout().flush()?;
     let mut line = String::new();
@@ -170,4 +199,51 @@ fn main() {
     if result.is_err() {
         std::process::exit(1)
     }
+}
+
+#[test]
+fn install_and_restore_fresh_and_inline_configs() -> Result<()> {
+    for (config, state) in [
+        ("", ""),
+        (
+            "input = { sensitivity = 3, keyboard_mouse = false }",
+            "enabled = { other = true }",
+        ),
+    ] {
+        let home = tempfile::tempdir()?;
+        let folder = home.path().join("mods/native-input");
+        let path = home.path().join(".config/PengVIn/config.toml");
+        let toggles = home.path().join("mods/.pengvin/state.toml");
+        for dir in [&folder, path.parent().unwrap(), toggles.parent().unwrap()] {
+            fs::create_dir_all(dir)?;
+        }
+        for file in ["libni.so", "mod.toml", "keys.txt"] {
+            fs::write(folder.join(file), "# JF_PANEL")?;
+        }
+        fs::write(&path, config)?;
+        fs::write(&toggles, state)?;
+        for choice in ["1", "1", "2"] {
+            apply(home.path(), &folder, choice)?;
+            let text = fs::read_to_string(&path)?;
+            assert!(
+                text.contains("[input]") && text.lines().any(|l| l.starts_with("key_binds = "))
+            );
+            let doc = text.parse::<DocumentMut>()?;
+            let mods = fs::read_to_string(&toggles)?.parse::<DocumentMut>()?;
+            assert!(mods["enabled"].is_table());
+            assert_eq!(
+                mods["enabled"]["native-input"].as_bool(),
+                Some(choice == "1")
+            );
+            if !config.is_empty() {
+                assert_eq!(mods["enabled"]["other"].as_bool(), Some(true));
+                assert_eq!(doc["input"]["sensitivity"].as_integer(), Some(3));
+                assert_eq!(
+                    doc["input"]["keyboard_mouse"].as_bool(),
+                    Some(choice == "1")
+                );
+            }
+        }
+    }
+    Ok(())
 }

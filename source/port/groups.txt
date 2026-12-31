@@ -40,7 +40,8 @@
 2|Talk|TALK
 2|Use quick item|QUICK_USE_ITEM QUICK_USE_ITEM_ALT
 3|Fire / Attack|ATTACK
-3|Take cover|COVER COVER_AIM
+3|Take cover|COVER
+3|Cover aim|COVER_AIM
 3|Reload|RELOAD
 3|Grab|MELEE_GRAPPLE MELEE_GRAPPLE_HOLD_ON MELEE_GRAPPLE_AUTO_GRAB
 3|Release grab|MELEE_GRAPPLE_RELEASE
@@ -77,7 +78,7 @@
 7|Fire while parachuting|PARACHUTE_ATTACK
 7|Holster while parachuting|PARACHUTE_TOGGLE_HOLSTER
 8|Phone back / Exit|JF_PHONE_BACK
-8|End phone call|0xed3bb0ff 0x514cdf47
+8|End/refuse call|PHONE_NOTIFICATION_REJECT 0xed3bb0ff 0x514cdf47
 8|Turn vehicle card page|0xe5840c9c
 9|Grip weights (hold)|JF_GRIP
 9|Push harder (tap)|JF_PUSH
@@ -100,7 +101,6 @@
 1|Scroll up|DOCUMENT_SCROLL_UP_ONLY CURSOR_SCROLL_UP GAME_MENU_SCROLL_BACKWARD
 1|Scroll down|DOCUMENT_SCROLL_DOWN_ONLY CURSOR_SCROLL_DOWN GAME_MENU_SCROLL_FORWARD
 2|Crouch / Stealth|PAD_CIRCLE DUCK
-2|Push someone|0xc70bfbb8
 2|Sit (hold)|0x2eab0795
 2|Alternate loot|LOOT3
 2|Taunt|EMOTE_TAUNT
@@ -109,7 +109,7 @@
 2|Inspect target|INTERACT_LOCKON_TARGET_INFO
 2|Equip quick item|QUICK_EQUIP_ITEM
 3|Fire weapon|ATTACK PAD_R2
-3|Melee attack (hold for heavy)|MELEE_ATTACK MELEE_ATTACK_LIGHT MELEE_ATTACK_HEAVY MELEE_GRAPPLE_ATTACK MELEE_GRAPPLE_ATTACK_LIGHT MELEE_GRAPPLE_ATTACK_HEAVY MELEE_ATTACK_COMBO MELEE_GRAPPLE_ATTACK_HOLD_ON MELEE_ATTACK_HOLD_ON
+3|Melee attack|0xc70bfbb8 MELEE_ATTACK MELEE_ATTACK_LIGHT MELEE_ATTACK_HEAVY MELEE_GRAPPLE_ATTACK MELEE_GRAPPLE_ATTACK_LIGHT MELEE_GRAPPLE_ATTACK_HEAVY MELEE_ATTACK_COMBO MELEE_GRAPPLE_ATTACK_HOLD_ON MELEE_ATTACK_HOLD_ON
 3|Switch weapons / items|0x7bf44e8b
 3|Next item in slot (in weapon wheel)|0x1dfc62af
 3|Previous item in slot (in weapon wheel)|0x038ac8cf
@@ -133,14 +133,15 @@
 -1|Menu option|GAME_MENU_OPTION FRONTEND_X
 -1|Extra menu option|GAME_MENU_EXTRA_OPTION FRONTEND_Y
 -1|Next prompt page|PROMPT_PAGE_NEXT
--1|Map point of interest|MAP_POI
+1|Map point of interest|MAP_POI
+1|Script RB|SCRIPT_RB
+1|Next character (in selector)|SWITCH_CHARACTER
 -1|Map option|MAP_MENU_OPTION
 -1|Extra map option|MAP_MENU_EXTRA_OPTION
 -1|Previous menu tab (alternate)|GAME_MENU_TAB_LEFT_SECONDARY
 -1|Next menu tab (alternate)|GAME_MENU_TAB_RIGHT_SECONDARY
 -1|Secondary social action|FRONTEND_SOCIAL_CLUB_SECONDARY
 -1|Radio / Item use|0xca856cec
-4|Radio / Previous option (vehicle)|0xb8cf12de
 -1|Script left shoulder|SCRIPT_LB
 -1|Script right trigger|SCRIPT_RT
 -1|Context left trigger|CONTEXT_LT
@@ -155,7 +156,8 @@
 -2|Square context prompts|0x0dfbe25b 0x6c1d0dca 0xfedbb790 0x71d60860 0x28ca46bf 0x9fb6cb2d 0xab8c1145 0xa9f2f468 0x7b247722
 -2|Right trigger prompt|0x0d1cac3e
 -3|Weapon slot shortcuts|0xc294bf44 0x16b3b441
--4|Vehicle / Trailer prompts|0x20190ab4 0x51b5b887 0x23b3bdba 0x41e80497 0x5d1bfa76
+4|Hook / unhook trailer|VEH_TOGGLE_HOOK_ATTACH 0x5d1bfa76
+-4|Vehicle / Trailer prompts|0x20190ab4 0x51b5b887 0x23b3bdba 0x41e80497
 -4|Vehicle cancel prompt|0xbd4d8186
 -2|Lock-on confirm|INTERACT_LOCKON_A
 -2|First interaction option|INTERACT_OPTION1
@@ -204,7 +206,7 @@
 8|WAiNK IT / Scan target / Study|INTERACT_LOCKON_STUDY_BINOCULARS
 
 4|Radio / Turn on or off|0xCA856CEC
-4|Radio / Previous station|HUD_QUICK_SELECT_AUDIO_SELECTION_PREV
+4|Radio Previous Selection|0xb8cf12de HUD_QUICK_SELECT_AUDIO_SELECTION_PREV
 4|Radio / Next option (vehicle)|HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT
 4|Radio / Volume down|HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE
 4|Radio / Volume up|HUD_QUICK_SELECT_AUDIO_VOLUME_INCREASE
@@ -215,3 +217,15 @@
 5|Car horn|VEH_HORN
 
 2|Take beer|JF_TAKE_BEER
+2|Throw|JF_THROW
+2|Break Open|JF_BREAK_OPEN
+2|Wheelie|JF_WHEELIE
+2|Motorcycle lean forward|JF_MOTO_LEAN
+8|Gallery|JF_GALLERY
+8|Gallery zoom|JF_GALLERY_ZOOM
+8|Camera zoom in|JF_CAMERA_IN
+8|Camera zoom out|JF_CAMERA_OUT
+8|Camera next filter|JF_FILTER_NEXT
+8|Camera previous filter|JF_FILTER_PREV
+8|Phone navigate up|JF_PHONE_NAV_UP
+8|Phone select|JF_PHONE_ACCEPT

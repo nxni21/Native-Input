@@ -4,5 +4,5 @@ Name=Native Input Setup
 Comment=Install or uninstall Native Input keybindings
 Icon=input-keyboard
 Terminal=true
-Exec=/bin/sh -c "exec ~/.local/share/PengVIn/mods/native-input/native-input-setup"
+Exec=/bin/sh -c "exec \\"\\${XDG_DATA_HOME:-\\$HOME/.local/share}/PengVIn/mods/native-input/native-input-setup\\""
 Categories=Game;

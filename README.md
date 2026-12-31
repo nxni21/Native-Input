@@ -1,12 +1,17 @@
-# Native Input 2.6.0
+# Native Input 2.6.1
 
 ## !IMPORTANT!
 
-**Close the game and PengVIn completely before switching keybindings.** The Mods checkbox leaves the selected key file in place. Use **Native Input Setup** to switch both together. If your v2.5 controls are already active, keep your current key file and saved profiles.
+**Close the game and PengVIn completely before switching keybindings.** The Mods checkbox leaves the selected key file in place. Use **Native Input Setup** to switch both together. Keep your current key file and saved profiles when updating.
+
+> [!WARNING]
+> Assigning too many actions to one key or mouse button can cause missed inputs or trigger the wrong action. This is a PengVIn limitation. In **F2**, select the key to see what shares it. Give actions used on the same screen separate bindings.
+
+If F2 says your profile does not match after installing 2.6.0, close PengVIn and run **1 — Install** with the 2.6.1 setup tool. It repairs the settings format without resetting your saved slots.
 
 ## Install or uninstall keybindings
 
-1. Open `~/.local/share/PengVIn/mods/native-input/` in your file manager. Press **Ctrl+H** to show hidden folders.
+1. Open `~/.local/share/PengVIn/mods/native-input/` in your file manager. If you set `XDG_DATA_HOME`, start in that folder instead of `~/.local/share`. Press **Ctrl+H** to show hidden folders.
 2. Double-click **Native Input Setup** (`native-input.desktop`). Choose **Allow Launching** if prompted.
 3. Type a number and press **Enter**.
 
@@ -43,14 +48,29 @@ Setup uses `~/.config/PengVIn/native-input/jf-touch.txt` so existing layouts and
 | --- | --- |
 | Edit a binding | Press **F2**, search for an action, then click its key. Use **+** for a second key or **×** to clear the row. |
 | Use the phone | Middle-click to open, left-click to tap, drag to swipe, scroll to browse and right-click to go back. |
-| Use the phone camera | Press **Up** or **Down** to zoom. Scroll up for the previous filter or down for the next. |
+| Use the phone camera | Press **Up** or **Down** to zoom. Use the mouse wheel to cycle filters. |
 | Show health and stamina | Press **Z** on foot or in a vehicle. |
 | Toggle Focus | Press **Caps Lock** or **F10** once to enter Focus and again to exit. |
 | Navigate the map | Press **M** or **F1**. Use **F2 → Mouse / Camera** to enable cursor navigation. |
 | Select a weapon | Hold **Tab**, point at a slot and release **Tab**. |
-| Open vehicle settings | Hold **Q**. Scroll between categories and use **Tab** and **E** to browse. |
+| Open vehicle settings | Hold **Q**. Scroll between categories and use **LMB** and **E** to browse. |
 
 If the game uses different keys from F2, close PengVIn and run Setup again with **1**. Restart the game whenever F2 reports pending changes.
+
+## New controls in 2.6.1
+
+These are the bundled defaults. Existing profiles may use different keys. Check **F2 → Settings → All actions** before changing a saved layout.
+
+| Action | How to use it |
+| --- | --- |
+| Switch character | Hold **Alt**, then left-click to switch. Release **Alt** to return to normal controls. |
+| Browse Gallery | Press **H** at the Gallery prompt. Use **Left/Right** to browse and hold **LMB** to zoom. |
+| Handle calls | Right-click to refuse an incoming call or end the current call. |
+| Talk from a vehicle | Hold **RMB** on a local or your RydeMe driver. Use **R** to greet or defuse and **F** to provoke when offered. |
+| Browse tattoos | Use **Left/Right** or **A/D** to browse designs. |
+| Read character details | Scroll the mouse wheel in the **Jason & Lucia** tab. |
+| Mark a point of interest | Press **F6** on the map. |
+| Hook or unhook a trailer | Press **T** at the prompt. |
 
 ## Reporting issues
 
@@ -60,7 +80,7 @@ Reproduce the issue and send **native-input.log** from **Mods → Native Input �
 
 Close the game and open `/home/[user]/.config/PengVIn/native-input/jf-touch.txt`. Replace `[user]` with your Linux username. Search for `# JF_PANEL =` (line 350 in the bundled profile).
 
-To use F6, change `# JF_PANEL = F2` to `# JF_PANEL = F6`. Keep the leading `#` and spaces. Save and restart PengVIn. **Ctrl+F2** remains available as a recovery shortcut.
+To use F9, change `# JF_PANEL = F2` to `# JF_PANEL = F9`. Keep the leading `#` and spaces. Save and restart PengVIn. **Ctrl+F2** remains available as a recovery shortcut.
 
 ## Binding profiles
 
@@ -93,7 +113,7 @@ The file picker uses KDialog or Zenity. If the game stays in front, use **Alt+Ta
 
 ## Phone and gym settings
 
-Open **F2 → Settings**. All three switches default to On each session. F3 and F4 are free for other bindings.
+Open **F2 → Settings**. All three switches default to On each session. Hold **F3** for WAINK. **F4** is assigned to Script RB.
 
 - **Phone touchscreen On** uses the mouse for taps, drags, scrolling and right-click Back. Press Esc or right-click to go back or exit. Rebind these under **F2 → Phone → Phone back / Exit**.
 - **Phone touchscreen Off** uses the arrows to navigate, Enter to select, and Backspace or Esc to go back. Use the **Use phone** binding to open the phone in either mode.
@@ -113,16 +133,16 @@ The weight meter stays hidden during cardio. The mouse icon and automatic pushes
 
 ## Map
 
-Press **M** or **F1** once. Set the game’s View Button to Map. Under **F2 → Mouse / Camera**, enable **Use mouse cursor to move in map** to make the circle follow the pointer. This disables WASD panning only while the map is open. Turn the option off for keyboard panning.
+Press **M** or **F1** once. Set the game’s View Button to Map. Under **F2 → Mouse / Camera**, enable **Use mouse cursor to move in map** to make the circle follow the pointer. This disables WASD panning only while the map is open. Turn the option off for keyboard panning. In that mode, open the list with Right Arrow before using WASD in it. Leave WASD assigned to movement in the bindings file.
 
 | Action | Default input |
 | --- | --- |
 | Pan | Hold left mouse and drag |
 | Set a destination | Left click or Enter |
 | Zoom outdoors | Mouse wheel |
-| Open the location list | Right arrow |
-| Browse locations | Up and Down arrows |
-| Close the list | Left arrow |
+| Open the location list | Right Arrow or D (cursor mode) |
+| Browse locations | Up/Down arrows or W/S |
+| Close the list | Left Arrow or A |
 | Go back or exit | Esc |
 
 **Map drag sensitivity** changes how far the map moves without affecting pointer speed. Choose 0.0 to disable dragging or 1.0 for full movement. The slider uses 0.1 steps and defaults to 0.7 each session. Use the circular arrow to reset it.
@@ -143,10 +163,10 @@ Search for an action or select a key on the diagram to see what uses it. Click a
 - **Take beer** — Press F at the prompt. If you assign the same key to Take beer and camera view, the beer prompt takes priority.
 - **Bicycle** — Hold **W** to pedal, **Shift** to speed up and **S** to brake. Use **Ctrl** for a wheelie.
 - **Motorcycle** — Use **Ctrl** for a wheelie. **Shift** takes over the previous Ctrl action.
-- **Contextual actions** — Left-click to throw a held item, zoom, dance or intimidate when prompted.
+- **Contextual actions** — Press **G** to break open a door. Throw defaults to left-click. For bottles, cans and glasses, hold left-click to aim, move the mouse to adjust the arc, then release to throw. Rebind them separately under **F2 → Key Bindings → On foot**. Zoom, dance and intimidate still use their own prompts.
 - **Weapon wheel** — Hold Tab, point the visible cursor at a weapon or item and release Tab to select it. Scroll up for the next item or down for the previous one.
-- **Combat** — While aiming with a compatible weapon, press B for the sight. N switches firing mode.
-- **Vehicles** — Hold Mouse 4 and move horizontally to steer. Hold **Q** for the vehicle and radio menu. Scroll between categories. Press **Tab** for the previous station or **E** for the next. Hold Y for radio on foot. Press **R** for melee from a vehicle and **H** for headlights. Use `-` and `=` for radio volume down and up. Previous and next track are unbound by default.
+- **Combat** — Press **R** for melee attacks and pushes. While aiming with a compatible weapon, press B for the sight. N switches firing mode.
+- **Vehicles** — Hold Mouse 4 and move horizontally to steer. Hold **Q** for the vehicle and radio menu. Scroll between categories. Press **LMB** for the previous selection or **E** for the next. Hold Y for radio on foot. Press **R** for melee from a vehicle and **H** for headlights. Use `-` and `=` for radio volume down and up. Previous and next track are unbound by default.
 - **Horn and boost** — Press E to honk. In a nitrous-equipped car, accelerate and press Shift to boost. Restart after changing these bindings.
 
 ## Build and test
@@ -161,7 +181,7 @@ Linux adaptation of [jfmmm’s JF PC Native Controls](https://git.gtahub.st/jfmm
 
 ## Default bindings
 
-These are the 218 actions in **F2 → Settings → All actions**, grouped by category. The same key can do different things depending on the situation. Use **+** to assign an unbound control.
+The bundled profile has 228 actions. Open **F2 → Settings → All actions** to see them all. Click **+** to assign an unbound action.
 
 ### General
 
@@ -187,7 +207,8 @@ These are the 218 actions in **F2 → Settings → All actions**, grouped by cat
 | Character selector (hold) | `Alt` |
 | Radio on foot (hold) | `Y` |
 | Radio on / off (on foot) | `E` |
-| Next character (in selector) | `MiddleClick` |
+| Script RB | `F4` |
+| Next character (in selector) | `LeftClick` |
 | Controller View fallback | `F1` |
 | Minimap (hold for camera menu) | `Z` |
 | Context action / Interact | `E` |
@@ -199,8 +220,8 @@ These are the 218 actions in **F2 → Settings → All actions**, grouped by cat
 | Menu tab right | `E` |
 | Menu down | `ArrowDown`, `WheelDown` |
 | Menu up | `WheelUp`, `ArrowUp` |
-| Menu left | `WheelUp`, `ArrowLeft` |
-| Menu right | `WheelDown`, `ArrowRight` |
+| Menu left | `ArrowLeft`, `WheelUp` |
+| Menu right | `ArrowRight`, `WheelDown` |
 | Skip cutscene / sequence | `Enter` |
 | Exit activity | `Esc` |
 | View notification | `F1` |
@@ -224,7 +245,7 @@ These are the 218 actions in **F2 → Settings → All actions**, grouped by cat
 | Menu confirm button | `Enter` |
 | Menu option | `F` |
 | Next prompt page | `E` |
-| Map point of interest | `MiddleClick` |
+| Map point of interest | `F6` |
 | Previous menu tab (alternate) | `WheelDown`, `Z` |
 | Next menu tab (alternate) | `WheelUp`, `X` |
 | Secondary social action | `E` |
@@ -266,7 +287,6 @@ These are the 218 actions in **F2 → Settings → All actions**, grouped by cat
 | Inspect item | `LeftClick` |
 | Talk | `Home` |
 | Use quick item | `I` |
-| Push someone | `F` |
 | Sit (hold) | `E` |
 | Alternate loot | `R` |
 | Taunt | `H` |
@@ -285,17 +305,20 @@ These are the 218 actions in **F2 → Settings → All actions**, grouped by cat
 | Toggle lock-on | `Space` |
 | Release item | `Backspace` |
 | Take beer | `F` |
+| Throw | `LeftClick` |
+| Break Open | `G` |
+| Wheelie | `Ctrl` |
+| Motorcycle lean forward | `Shift` |
 
 ### Combat
 
 | Action | Default |
 | --- | --- |
+| Melee attack | `R` |
 | Aim | `RightClick` |
-| Close aim | `MiddleClick` |
 | Take cover | `Q` |
 | Detonate | `G` |
 | Reload | `R` |
-| Melee attack (hold for heavy) | `R` |
 | Grab / Release | `T` |
 | Block / Dodge | `Space` |
 | Fire weapon | `LeftClick` |
@@ -307,6 +330,7 @@ These are the 218 actions in **F2 → Settings → All actions**, grouped by cat
 | Weapon wheel / Loadout (hold) | `Tab` |
 | Switch weapons / items | `R` |
 | Swap items in hands | `WheelUp`, `WheelDown` |
+| Cover aim | `Q` |
 | Switch firing mode | `N` |
 | Toggle scope | `B` |
 | Next weapon | `WheelUp` |
@@ -329,7 +353,7 @@ These are the 218 actions in **F2 → Settings → All actions**, grouped by cat
 | --- | --- |
 | Radio / Volume down | `Minus` |
 | Radio / Volume up | `Equals` |
-| Radio / Previous station | `Tab` |
+| Radio Previous Selection | `LeftClick` |
 | Radio / Next option (vehicle) | `E` |
 | Vehicle settings | `Q` |
 | Cycle headlights | `H` |
@@ -351,7 +375,6 @@ These are the 218 actions in **F2 → Settings → All actions**, grouped by cat
 | Holster in a vehicle | `Tab` |
 | Grappling hook | `Home` |
 | Zoom from boat | `LeftClick` |
-| Radio / Previous option (vehicle) | `Tab` |
 | Vehicle / Trailer prompts | `Home` |
 | Vehicle cancel prompt | `Backspace` |
 | Radio / Turn on or off | `R` |
@@ -405,13 +428,20 @@ These are the 218 actions in **F2 → Settings → All actions**, grouped by cat
 | Action | Default |
 | --- | --- |
 | Use phone | `MiddleClick` |
-| WAINK app (hold) | `MiddleClick` |
-| Hang up / refuse call | `RightClick` |
+| WAINK app (hold) | `F3` |
+| End/refuse call | `RightClick` |
 | Phone down / TV volume down | `ArrowDown` |
 | Phone left | `ArrowLeft` |
 | Phone right | `ArrowRight` |
+| Gallery | `H` |
+| Gallery zoom | `LeftClick` |
+| Camera zoom in | `ArrowUp` |
+| Camera zoom out | `ArrowDown` |
+| Camera next filter | `WheelUp` |
+| Camera previous filter | `WheelDown` |
+| Phone navigate up | `ArrowUp` |
+| Phone select | `Enter` |
 | Phone back / Exit | `Esc`, `RightClick` |
-| End phone call | `Esc`, `Backspace` |
 | Turn vehicle card page | `C` |
 | WAiNK IT / Scan target / Study | `V` |
 

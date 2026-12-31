@@ -775,7 +775,11 @@ fn look(base: usize, screens: u64) {
     if let Some(w) = w {
         again(base, screens, w, now);
     }
-    let Some(view) = w.and_then(|w| view_from(base, w, now)).or_else(|| kept(base, screens, now)) else { return };
+    let Some(view) = w.and_then(|w| view_from(base, w, now)).or_else(|| kept(base, screens, now)) else {
+        // Other screen trees also run this callback. Keep the last phone
+        // view until it expires or set_out(false) closes the phone.
+        return;
+    };
     let layer = view.layer;
     let redraw = {
         let mut st = state();

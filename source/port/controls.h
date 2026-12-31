@@ -28,10 +28,10 @@ enum Shortcut {
   FOOTMENU,
   SCOPEKEY,
   AIMKEY,
-  HORNKEY, BOOSTKEY, DIGITKEY, INTERACTKEY, USEITEM, PAUSEKEY, FRONTSELECT, TAKEBEER, BIKEFAST, POVKEY, FOCUSKEY,
-  NSHORT
+  HORNKEY, BOOSTKEY, DIGITKEY, INTERACTKEY, USEITEM, PAUSEKEY, FRONTSELECT, TAKEBEER, BIKEFAST, POVKEY, FOCUSKEY, SIGNALLEFT, INSPECTKEY, PROVOKE, LOCKON_NEG, THROWKEY, BREAKKEY, FIREKEY, GALLERYKEY, WHEELIE, MOTOLEAN, CAMIN, CAMOUT, FILTERNEXT, FILTERPREV, CARAIM, INSPECTHOLD, PHONEUP, PHONERIGHT, PHONEDOWN, PHONELEFT, PHONEACCEPT,
+  HOLSTERKEY, QUICKITEMKEY, GREETKEY, LOCKON_POS, VIEWKEY, GALLERYZOOM, PANELHOLD, PANELNEXT, COVERPAD, SCROLLUPKEY, SCROLLDOWNKEY, MENUBACKKEY, MENULEFTKEY, NSHORT
 };
-static atomic_bool assignedJ, assignedL;
+static atomic_bool profileReady, assignedKey[256], suppressedKey[256];
 static atomic_bool binds[NSHORT][256];
 static atomic_int primary[NSHORT];
 static unsigned char relay[256];
@@ -56,13 +56,28 @@ static int vk(const char *s) {
   return 0;
 }
 static void captureBindings(bool live) {
-  bool usesJ = false, usesL = false;
-  for (int i = 1; i <= count; i++) {
-    usesJ |= uses(i, "J");
-    usesL |= uses(i, "L");
+  bool used[256]={0};
+  for (int i=1;i<=count;i++)
+    for (int j=0;j<keyCount[i];j++) {
+      int k=vk(keys[i][j]);
+      if (k>0 && k<256) used[k]=true;
+    }
+  // Preserve host-only assignments not displayed by the editor.
+  for(int r=0;r<savedRows;r++) if(!owner[r] && rows[r][0]!='#') {
+    const char *part=strstr(rows[r]," = ");
+    if (!part) continue;
+    for(part+=3;part;) {
+      char token[32]={0};
+      if(sscanf(part," %31[^ ,^@!#]",token)==1) {
+        int k=vk(token);
+        if(k>0 && k<256) used[k]=true;
+      }
+      part=strchr(part,',');
+      if(part) part++;
+    }
   }
-  assignedJ = usesJ;
-  assignedL = usesL;
+  for(int k=1;k<256;k++) assignedKey[k]=used[k];
+  profileReady=safe && count>0;
   const char *ids[] = {"JF_PANEL",
                        "INPUT_PHONE",
                        "JF_PHONE_BACK",
@@ -93,9 +108,11 @@ static void captureBindings(bool live) {
                        "PAD_L2", "INPUT_VEH_HORN", "INPUT_VEH_CAR_BOOST",
                        "INPUT_MINIGAME_ACTION", "INPUT_CONTEXT", "0x7e29e406",
                        "INPUT_FRONTEND_PAUSE", "INPUT_FRONTEND_ACCEPT",
-                       "JF_TAKE_BEER", "INPUT_VEH_PUSHBIKE_SPRINT", "INPUT_SWITCH_CAMERA", "INPUT_SPECIAL_ABILITY_ACTION"};
+                       "JF_TAKE_BEER", "INPUT_VEH_PUSHBIKE_SPRINT", "INPUT_SWITCH_CAMERA", "INPUT_SPECIAL_ABILITY_ACTION", "INPUT_VEH_INDICATOR_LEFT", "0x465e9946",
+                       "INPUT_INTERACT_NEG", "INPUT_INTERACT_LOCKON_NEG",
+                       "JF_THROW", "JF_BREAK_OPEN", "PAD_R2", "JF_GALLERY", "JF_WHEELIE", "JF_MOTO_LEAN", "JF_CAMERA_IN", "JF_CAMERA_OUT", "JF_FILTER_NEXT", "JF_FILTER_PREV", "INPUT_VEH_CAR_AIM", "INPUT_ITEM_INSPECT_ZOOM", "JF_PHONE_NAV_UP", "PAD_DPAD_RIGHT", "INPUT_FRONTEND_NAV_DOWN", "PAD_DPAD_LEFT", "JF_PHONE_ACCEPT", "INPUT_TOGGLE_HOLSTER", "INPUT_QUICK_EQUIP_ITEM", "INPUT_INTERACT_POS", "INPUT_INTERACT_LOCKON_POS", "PAD_VIEW", "JF_GALLERY_ZOOM", "INPUT_SHOW_SWITCH_CHARACTER", "INPUT_SWITCH_CHARACTER", "PAD_R1", "INPUT_GAME_MENU_SCROLL_BACKWARD", "INPUT_GAME_MENU_SCROLL_FORWARD", "INPUT_FRONTEND_CANCEL", "INPUT_GAME_MENU_LEFT"};
   for (int i = 0; i < NSHORT; i++) {
-    if (live && strncmp(ids[i], "JF_", 3))
+    if (live && i<PANELHOLD && strncmp(ids[i], "JF_", 3))
       continue;
     primary[i] = 0;
     for (int k = 0; k < 256; k++)
@@ -104,10 +121,10 @@ static void captureBindings(bool live) {
   if (!live)
     memset(relay, 0, sizeof relay);
   for (int r = 0; r < savedRows; r++) {
-    if (rows[r][0] == '#' || (live && strncmp(rows[r], "JF_", 3)))
+    if (rows[r][0] == '#')
       continue;
     for (int i = 0; i < NSHORT; i++)
-      if (isid(rows[r], ids[i]))
+      if ((!live || i>=PANELHOLD || !strncmp(ids[i],"JF_",3)) && isid(rows[r], ids[i]))
         for (int j = 0; j < keyCount[owner[r]]; j++) {
           int k = vk(keys[owner[r]][j]);
           if (k) {

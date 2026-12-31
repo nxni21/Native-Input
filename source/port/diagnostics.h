@@ -33,7 +33,7 @@ static void diagOpen(void) {
   pthread_mutex_lock(&diagLock);
   diagStart = milliseconds();
   snprintf(diagHeader, sizeof diagHeader,
-           "Native Input 2.6.0 | Linux x86-64 | ABI=%u host_size=%zu title_stamp=%08x\n"
+           "Native Input 2.6.1 | Linux x86-64 | ABI=%u host_size=%zu title_stamp=%08x\n"
            "Session UTC epoch=%lld | timestamps in ms since startup\n",
            (unsigned)api.abi_version, (size_t)api.size, (unsigned)api.title_timestamp,
            (long long)time(NULL));

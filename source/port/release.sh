@@ -21,6 +21,7 @@ HASHES
 )
 bash build.sh "$@"
 so=../../native-input/libni.so
+if [[ ${NI_DEBUG:-0} == 1 ]]; then so="$NI_TEST_OUT/libni.so"; fi
 max=$(objdump -T "$so" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
 echo "Highest required symbol version: $max"
 printf '%s\n' "$max" GLIBC_2.38 | sort -Vc

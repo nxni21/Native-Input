@@ -83,6 +83,13 @@ static bool actionMemory(uintptr_t addr, uint8_t *out, size_t n) {
   memcpy(out, &v, n);
   return true;
 }
+static unsigned sidebarKey;
+static bool testSidebar(uintptr_t ctx, uint8_t k, bool down) {
+  if (down) assert(!sidebarKey);
+  else assert(sidebarKey == k);
+  sidebarKey = down ? k : 0;
+  return true;
+}
 static int cancelEdges;
 static bool testCancel(uintptr_t ctx, uint8_t k, bool down) {
   assert(k == 27 && down == (cancelEdges % 2 == 0));
@@ -207,6 +214,31 @@ static void exercises(void) {
   assert(!mapKey(37, true) && !mapKey(27, true));
   assert(!mapKey(39, true) && legend);
   assert(!mapKey(27, true) && !legend && cancelEdges == 2);
+  api.input_ext.inject_key = testSidebar;
+  assert(blockMapMovement('A',true) && !sidebarKey);
+  assert(blockMapMovement('A',false));
+  for (int mode = 1; mode >= 0; --mode) {
+    cursorMode = mode;
+    if (mode) {
+      assert(blockMapMovement('D',true) && sidebarKey==39 && legend);
+      assert(blockMapMovement('D',false) && !sidebarKey);
+    } else {
+      assert(!blockMapMovement('D',true));
+      assert(!mapKey(39,true) && legend);
+    }
+    for (const char *k="WS"; *k; ++k) {
+      followCursor = true;
+      assert(blockMapMovement(*k,true) && sidebarKey==(*k=='W'?38:40));
+      assert(!followCursor && blockMapMovement(*k,true));
+      assert(blockMapMovement(*k,false) && !sidebarKey);
+    }
+    assert(blockMapMovement('A',true) && sidebarKey==27 && !legend);
+    jf_input_v7(0);
+    assert(blockMapMovement('A',false) && !sidebarKey);
+    assert(!blockMapMovement('W',true));
+    jf_input_v7(2);
+  }
+  cursorMode = true;
   api.input_ext.inject_key = NULL;
   for (const char *k = "WASD"; *k; k++) {
     assert(blockMapMovement(*k, true));
@@ -447,6 +479,15 @@ int main() {
   loadprofile();
   snapshot();
   assert(binds[TAKEBEER]['F']);
+  assert(primary[PHONELEFT]==37 && primary[PHONERIGHT]==39 && primary[PHONEDOWN]==40);
+  assert(primary[PHONEUP]==38 && primary[PHONEACCEPT]==13);
+  assert(primary[FIREKEY]==124 && primary[AIMKEY]==125);
+  assert(primary[GALLERYKEY]=='H' && primary[WHEELIE]==17 && primary[MOTOLEAN]==16);
+  assert(primary[CARAIM]==125 && primary[INSPECTHOLD]==124);
+  assert(primary[CAMIN]==38 && primary[CAMOUT]==40);
+  assert(primary[FILTERNEXT]==129 && primary[FILTERPREV]==130);
+  assert(binds[THROWKEY][124] && binds[BREAKKEY]['G'] && !binds[BREAKKEY][124]);
+  assert(owner[find("JF_THROW")] != owner[find("JF_BREAK_OPEN")]);
   assert(idsCtx[BIKEBRAKE] == action_id("INPUT_VEH_PUSHBIKE_FRONT_BRAKE"));
   assert(binds[PAUSEKEY][27]);
   assert(binds[FRONTSELECT][13]);
@@ -533,8 +574,30 @@ int main() {
     assert(!x && !y);
     puts("Map fallback and hotwire tests passed");
   }
+  assert(owner[find("0xc70bfbb8")]==owner[find("INPUT_MELEE_ATTACK_HOLD_ON")]);
+  assert(owner[find("0xed3bb0ff")]==owner[find("INPUT_PHONE_NOTIFICATION_REJECT")]);
+  assert(owner[find("INPUT_SCRIPT_RB")]!=owner[find("INPUT_SWITCH_CHARACTER")]);
+  assert(owner[find("INPUT_COVER_AIM")]!=owner[find("INPUT_COVER")]);
+  assert(strstr(rows[find("INPUT_COVER_AIM")],"unless RICO_RADIO_WHEEL_OPEN"));
   int prev = owner[find("0xb8cf12de")];
-  assert(visible(prev) && section[prev] == 4 && binds[RADIOPREV][9]);
+  assert(prev==owner[find("INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV")]);
+  assert(visible(prev) && section[prev] == 4 && binds[RADIOPREV][124]);
+  assert(uses(owner[find("INPUT_SWITCH_CHARACTER")],"LeftClick"));
+  assert(visible(owner[find("INPUT_SCRIPT_RB")]));
+  assert(uses(owner[find("INPUT_SCRIPT_RB")],"F4"));
+  assert(uses(owner[find("INPUT_MAP_POI")],"F6"));
+  assert(retiredControl("INPUT_ACCURATE_AIM = Mouse5"));
+  carMenu=true;
+  settingsStart=milliseconds()-300;
+  assert(radioClicks(milliseconds(),1,1) && previousUntil>milliseconds());
+  settingsStart=0;
+  assert(radioClicks(milliseconds(),0,0) && !radioOwned);
+  carMenu=false;
+  sel=prev;
+  slot=0;
+  changeBinding(REPLACE,"Tab");
+  snapshot();
+  assert(binds[RADIOPREV][9]);
   assert(!contextKey(9, true, 0));
   carMenu = true;
   settingsStart = milliseconds() - 300;
@@ -548,12 +611,13 @@ int main() {
   changeBinding(REPLACE, "K");
   snapshot();
   assert(!binds[RADIOPREV][9] && binds[RADIOPREV]['K']);
+  assert(strstr(rows[find("INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV")],"K if RICO_RADIO_WHEEL_OPEN"));
   settingsStart = milliseconds() - 300;
   assert(contextKey('K', true, 0) && contextKey('K', false, 0));
   settingsStart = 0;
   changeBinding(RESET, "");
   snapshot();
-  assert(binds[RADIOPREV][9]);
+  assert(binds[RADIOPREV][124]);
   sel = 0;
   puts("Vehicle previous option, remap and release tests passed");
   assert(radioStep(1) == 1 && radioStep(-1) == -1);
@@ -664,6 +728,11 @@ int main() {
   assert(sel == equip);
   jump(owner[find("INPUT_MAP")]);
   assert(uses(sel, "M") && uses(sel, "F1") && owner[find("PAD_VIEW")] != sel);
+  jump(owner[find("JF_THROW")]);
+  changeBinding(REPLACE,"T");
+  assert(primary[THROWKEY]=='T' && !binds[THROWKEY][124] && primary[FIREKEY]==124);
+  changeBinding(RESET,"");
+  assert(primary[THROWKEY]==124);
   int fire = owner[find("INPUT_ATTACK")];
   jump(fire);
   changeBinding(REPLACE, "W");
@@ -736,6 +805,12 @@ int main() {
   for (int i = 1; i <= count; i++) {
     jump(i);
     int initialCount = keyCount[i];
+    slot=0;
+    changeBinding(REPLACE,"Mouse5");
+    if(!uses(i,"Mouse5")) fprintf(stderr,"mouse binding failed %s: %s\n",names[i],info);
+    assert(uses(i,"Mouse5"));
+    changeBinding(RESET,"");
+    assert(keyCount[i]==initialCount);
     if (keyCount[i] == 1) {
       slot = 1;
       changeBinding(REPLACE, "F12");

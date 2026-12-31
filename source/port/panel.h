@@ -155,8 +155,24 @@ static void filter(void) {
   slot = 0;
   inspect(keys[sel][0]);
 }
+static const char *trailerRows[]={"0x5d1bfa76"};
+static bool syncTrailer(char data[][512]) {
+  const char *assignment=NULL;
+  for (int r=0;r<savedRows;r++)
+    if (isid(data[r],"INPUT_VEH_TOGGLE_HOOK_ATTACH") && data[r][0]!='#')
+      assignment=strchr(data[r],'=');
+  if (!assignment || strlen(assignment)>495) return false;
+  bool updated=false;
+  for (int r=0;r<savedRows;r++) for (int i=0;i<LEN(trailerRows);i++)
+    if (isid(data[r],trailerRows[i]) && data[r][0]!='#' &&
+        !strcmp(strchr(data[r],'='),"= Home") && strcmp(assignment,"= Home")) {
+      snprintf(data[r],512,"%s %s",trailerRows[i],assignment);
+      updated=true;
+    }
+  return updated;
+}
 static bool retiredControl(const char *line) {
-  return isid(line, "INPUT_DROP_WEAPON") || isid(line, "INPUT_DROP_AMMO") ||
+  return isid(line, "INPUT_ACCURATE_AIM") || isid(line, "INPUT_DROP_WEAPON") || isid(line, "INPUT_DROP_AMMO") ||
          isid(line, "0xac4bd4f1") || isid(line, "0xC294BF44") ||
          isid(line, "0x16B3B441");
 }
@@ -227,9 +243,36 @@ static bool profileMismatch(void) {
   fclose(f);
   return mismatch;
 }
+static const struct { const char *id, *line; } additions[] = {
+  {"JF_PHONE_BACK", "JF_PHONE_BACK = Esc, RightClick"},
+  {"JF_TAKE_BEER", "JF_TAKE_BEER = F"},
+  {"JF_THROW", "JF_THROW = LeftClick"},
+  {"JF_BREAK_OPEN", "JF_BREAK_OPEN = G"},
+  {"JF_GALLERY", "JF_GALLERY = H"},
+  {"JF_WHEELIE", "JF_WHEELIE = Ctrl"},
+  {"JF_MOTO_LEAN", "JF_MOTO_LEAN = Shift"},
+  {"JF_CAMERA_IN", "JF_CAMERA_IN = ArrowUp"},
+  {"JF_CAMERA_OUT", "JF_CAMERA_OUT = ArrowDown"},
+  {"JF_FILTER_NEXT", "JF_FILTER_NEXT = WheelUp"},
+  {"JF_FILTER_PREV", "JF_FILTER_PREV = WheelDown"},
+  {"JF_PHONE_NAV_UP", "JF_PHONE_NAV_UP = ArrowUp"},
+  {"JF_PHONE_ACCEPT", "JF_PHONE_ACCEPT = Enter"},
+  {"JF_GALLERY_ZOOM", "JF_GALLERY_ZOOM = LeftClick"},
+  {NULL, NULL}
+};
 static bool optionalRow(int r) {
-  return isid(rows[r], "JF_PHONE_BACK") || isid(rows[r], "JF_TAKE_BEER");
+  for (int i=0; additions[i].id; i++)
+    if (isid(rows[r], additions[i].id)) return true;
+  return false;
 }
+static bool optionalDefault(int r) {
+  if (!strcmp(rows[r],"# JF off INPUT_SPECIAL_ABILITY = Unbound") ||
+      !strcmp(rows[r],"# JF off INPUT_SPECIAL_ABILITY_EXIT = Unbound")) return true;
+  for (int i=0; additions[i].id; i++)
+    if (!strcmp(rows[r], additions[i].line)) return true;
+  return false;
+}
+static void syncFocus(char next[][512]);
 static void loadprofile(void) {
   if (!getenv("HOME"))
     return;
@@ -246,7 +289,7 @@ static void loadprofile(void) {
       return;
     }
   }
-  while (savedRows < 790 && fgets(rows[savedRows], 512, f)) {
+  while (savedRows < 780 && fgets(rows[savedRows], 512, f)) {
     char *r = rows[savedRows++];
     if (!strchr(r, '\n') && !feof(f))
       safe = false;
@@ -261,13 +304,25 @@ static void loadprofile(void) {
   // Older 2.0 profiles end before the phone shortcut. Materialize it
   // on the next save without renumbering any existing slot records.
   bool hasBack = false;
-  for (int r = 0; r < savedRows; r++)
-    hasBack |= isid(rows[r], "JF_PHONE_BACK");
-  if (!hasBack && savedRows && safe)
-    strcpy(rows[savedRows++], "JF_PHONE_BACK = Esc, RightClick");
-  bool hasBeer = false;
-  for (int r = 0; r < savedRows; r++) hasBeer |= isid(rows[r], "JF_TAKE_BEER");
-  if (!hasBeer && savedRows && safe) strcpy(rows[savedRows++], "JF_TAKE_BEER = F");
+  for (int i=0; savedRows && safe && additions[i].id; i++) {
+    bool found = false;
+    for (int r=0; r<savedRows; r++) found |= isid(rows[r], additions[i].id);
+    if (!strcmp(additions[i].id,"JF_PHONE_BACK")) hasBack = found;
+    if (!found) strcpy(rows[savedRows++], additions[i].line);
+  }
+  // Exports omit the two hidden focus rows. Append so existing slot
+  // numbering stays stable if an export was installed as a raw key file.
+  bool hasAction=false, hasToggle=false, hasExit=false;
+  for(int r=0;r<savedRows;r++) {
+    hasAction |= isid(rows[r],"INPUT_SPECIAL_ABILITY_ACTION");
+    hasToggle |= isid(rows[r],"INPUT_SPECIAL_ABILITY");
+    hasExit |= isid(rows[r],"INPUT_SPECIAL_ABILITY_EXIT");
+  }
+  bool missingFocus=hasAction && (!hasToggle || !hasExit);
+  if (missingFocus && safe) {
+    if(!hasToggle) strcpy(rows[savedRows++],"# JF off INPUT_SPECIAL_ABILITY = Unbound");
+    if(!hasExit) strcpy(rows[savedRows++],"# JF off INPUT_SPECIAL_ABILITY_EXIT = Unbound");
+  }
   memcpy(startup, rows, sizeof rows);
   // Older 2.0 profiles have five extra records. Preserve the line numbers
   // used by local slot files while retiring the actual RICO assignments.
@@ -297,6 +352,8 @@ static void loadprofile(void) {
         }
       }
     }
+    if (missingFocus) { syncFocus(nextRows); migrate=true; }
+    migrate |= syncTrailer(nextRows);
     if (migrate) {
       if (commit(nextRows)) {
         memcpy(rows, nextRows, sizeof rows);
@@ -401,7 +458,7 @@ static bool commit(char next[][512]) {
     }
     r++;
   }
-  while (r < savedRows && (!strcmp(rows[r], "JF_PHONE_BACK = Esc, RightClick") || !strcmp(rows[r], "JF_TAKE_BEER = F")))
+  while (r < savedRows && optionalDefault(r))
     r++;
   bool same = r == savedRows && !ferror(old);
   fclose(old);
@@ -454,13 +511,6 @@ static void changeBinding(enum operation op, const char *k) {
     return;
   if (op == REPLACE && !*k)
     return;
-  if (op == REPLACE && movement(sel) &&
-      (!strcmp(k, "LeftClick") || !strcmp(k, "MiddleClick") ||
-       !strcmp(k, "RightClick") || !strncmp(k, "Wheel", 5) ||
-       !strncmp(k, "Mouse", 5))) {
-    strcpy(info, "Select an unused keyboard key for movement.");
-    return;
-  }
   if (op == REPLACE && uses(sel, k)) {
     strcpy(info, "Already assigned here.");
     return;
@@ -648,6 +698,7 @@ static void applyBindings(char next[][512]) {
   syncFocus(next);
   if (!validBindings(next))
     return;
+  syncTrailer(next);
   if (!commit(next)) {
     strcpy(info, "Profile changed or unavailable. Restart before editing.");
     return;
@@ -1077,7 +1128,16 @@ static void profileAction(int action) {
   }
   applyBindings(nextRows);
 }
+#ifdef NI_DEBUG
+static atomic_int auditCommand,auditProgress;
+#endif
 static void settingsClick(void) {
+#ifdef NI_DEBUG
+  if (tab==3 && over(24,294,552,28)) {
+    auditCommand=px<300 ? 1 : -1;
+    return;
+  }
+#endif
   if (tab == 3 && over(24, 670, 552, 28)) {
     profileAction(clamp((px - 24) * 5 / 552, 4));
     return;
@@ -1607,9 +1667,17 @@ static void options(Surface *o) {
     choice(o, 110, "All actions", 1, 2, advanced);
     caption(o, 181, "Panel position", "Drag the title bar to move the panel.");
     choice(o, 181, "Center panel", 0, 1, false);
+#ifdef NI_DEBUG
+    char report[100];
+    snprintf(report,sizeof report,"%d / %d. Run all traces gameplay for 90s. Stop ends trace.",(int)auditProgress,count);
+    caption(o,256,"Input diagnostics",report);
+    choice(o,256,"Run all",0,2,false);
+    choice(o,256,"Stop",1,2,false);
+#else
     LEFT(24, 256, 552, 22, "Click a key to find actions. Search includes specialized actions.", WHITE, 16);
     LEFT(24, 280, 552, 22, "Use + for an alternate and the circular arrow to reset.", WHITE, 16);
     LEFT(24, 304, 552, 22, "Add-on shortcuts apply now. PengVIn keys need a restart.", WHITE, 16);
+#endif
     caption(o, 344, "Treadmill/cycle function",
             "Mouse dial during cardio. Requires Gym mouse controls.");
     choice(o, 344, "Off", 0, 2, !treadmillEnabled);
@@ -1677,7 +1745,11 @@ static void drawPanel(uintptr_t u, Surface *o) {
   font = 19 * z / (h > 0 ? h : 19);
   box(o, 0, 0, width, 800, 0x372450, .93);
   box(o, 0, 0, width, 58, INK, .75);
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.0", WHITE, 28);
+#ifdef NI_DEBUG
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.1  /  TEST BUILD 14 / INPUT AUDIT", WHITE, 21);
+#else
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.1", WHITE, 21);
+#endif
   MID(width - 58, 0, 58, 58, "×", WHITE, 32);
   const char *tabs[] = {"KEY BINDINGS", "MOUSE / CAMERA", "STEERING",
                         "SETTINGS", "LAB"};

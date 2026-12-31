@@ -24,14 +24,14 @@ enum Context {
   VIEWENTER,
   PHONE_AVAILABLE,
   MINI_ACTION, MINI_QUIT, CONTEXT_ACTION,
-  BIKEBRAKE, CARHORN, FOCUS_EXIT, NCTX
+  BIKEBRAKE, CARHORN, FOCUS_EXIT, INSPECT_ZOOM, NCTX
 };
 static const uint32_t idsCtx[NCTX] = {
     0x8fd015d8, 0x6140af6c, 0x8dddc16e, 0xc7b5340a, 0x156f7119,
     0x43dbf61f, 0x6319db71, 0x05ca7c52, 0x9d2aea88, 0xf742c141,
     0xd155cccb, 0x5b9fd4e2, 0x69cf4b1f, 0x7bf44e8b, 0x77e56fb3,
     0xe71f89b8, 0x93d6723f, 0xe31c6a41, 0x8f87bfd6, 0x911cb09e,
-    0x1f65ae1c, 0x5e2d66cd, 0x4cf871d0, 0xaabdb7de, 0xe9094ba0, 0xb73bca77, 0x585e942d, 0x63a0d258, 0x264c5a8e};
+    0x1f65ae1c, 0x5e2d66cd, 0x4cf871d0, 0xaabdb7de, 0xe9094ba0, 0xb73bca77, 0x585e942d, 0x63a0d258, 0x264c5a8e, 0x779197fd};
 static atomic_bool pedalBike;
 static bool cycling(unsigned ctx) {
   return pedalBike && (ctx & (1u << VEHACCEL));
@@ -97,7 +97,7 @@ static bool pairedEvent(unsigned button, unsigned kind, float value) {
   ((void(__attribute__((ms_abi)) *)(uintptr_t, const PadEvent *))fn)(obj, &e);
   return true;
 }
-static atomic_long requested;
+static atomic_long requested, directMapRequest;
 static atomic_uint mapContext;
 static bool movementKey(unsigned k) {
   return binds[FORWARD][k] || binds[BACK][k] || binds[LEFTKEY][k] ||
@@ -270,7 +270,7 @@ static void ringAxes(unsigned mask, float *x, float *y) {
 // mapSeen.
 static atomic_long mapPressAt;
 static bool useView(unsigned ctx, unsigned pulse) {
-  return (ctx & BIT(MAPINPUT)) && (pulse == 1 || pulse == 3);
+  return (!directMapRequest || directMapRequest!=requested) && (ctx & BIT(MAPINPUT)) && (pulse == 1 || pulse == 3);
 }
 static unsigned mapPulse(unsigned ctx, long age) {
   if (!mapGameplay(ctx) || age < 45 || age >= 1085)
@@ -352,7 +352,7 @@ static void pollOnce(unsigned buttons, int wheel) {
   static long last;
   static unsigned old;
   long now = milliseconds();
-  if (buttons || wheel || phone || menu)
+  if ((buttons & ~buttonMask(OPENMAP)) || (wheel && !binds[OPENMAP][wheel>0?129:130]) || phone || menu)
     requested = 0;
   if (now - last < 16)
     return;

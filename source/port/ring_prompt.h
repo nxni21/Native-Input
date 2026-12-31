@@ -41,6 +41,25 @@ typedef uintptr_t(__attribute__((ms_abi)) * Definition)(uintptr_t, uintptr_t,
                                                         uintptr_t, uintptr_t,
                                                         uintptr_t, uintptr_t);
 static uintptr_t originalDefinition;
+static atomic_uint panelSource, panelCap;
+static atomic_uint localsCap, doorCap, interactionSource=109;
+// The live RT wrapper, the assigned key wrapper and its cached drawing
+// all resolve to the same click artwork. Only rewrite during a live prompt.
+static bool doorPicture(const char *name,size_t n) {
+  static const char prefix[]="input_icons::Main_Button_";
+  if (n<5+sizeof prefix-1+3 || memcmp(name,"rico:",5)) return false;
+  const char *tail=strstr(name+5,prefix);
+  if (!tail || (tail!=name+5 && tail[-1]!='.')) return false;
+  const char *digits=tail+sizeof prefix-1;
+  unsigned id=0;
+  if (name+n-digits<3 || name+n-digits>4) return false;
+  for (const char *c=digits;c<name+n;c++) {
+    if (*c<'0'||*c>'9') return false;
+    id=10*id+(*c-'0');
+  }
+  return id==1000+interactionSource || id==700+interactionSource ||
+         (interactionSource==109 && id==1037);
+}
 typedef struct {
   uint32_t type;
   uint32_t reserved[3];
@@ -56,7 +75,9 @@ ringDefinition(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e,
                uintptr_t arg) {
   Definition next = (Definition)originalDefinition;
   bool lifting = gymMode == 0 && !menu && !phone && (gymActive || workoutScreen);
-  if ((hot || cardio || lifting) && arg) {
+  unsigned cap = panelCap ? 0 : doorCap;
+  unsigned local = localsCap;
+  if ((hot || cardio || lifting || cap || local || panelCap) && arg) {
     IconValue value;
     IconString node;
     char name[256];
@@ -75,13 +96,38 @@ ringDefinition(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e,
           (!strcmp(suffix,"1035") || !strcmp(suffix,"1037") ||
            !strcmp(suffix,"1109") || !strcmp(suffix,"1110")) &&
           (gymActive || equipment());
-      if (!wasd && !dial && !weight)
+      bool door = cap && !hot && !cardio && !lifting && !menu && !phone &&
+                  doorPicture(name,node.length);
+      bool locals = local && !hot && !cardio && !lifting && !menu && !phone &&
+                    !strncmp(name,"rico:",5) &&
+                    (strstr(name,"input_icons::Main_Button_1116") ||
+                     strstr(name,"input_icons::Main_Button_816"));
+      unsigned target=panelCap, source=panelSource;
+      unsigned icon=0;
+      bool selector=target && source && !menu && !phone && !hot && !cardio &&
+          sscanf(name,"rico:input_icons::Main_Button_%u",&icon)==1 &&
+          (icon==1000+source || icon==700+source);
+      if (!wasd && !dial && !weight && !door && !locals && !selector)
         return next(a,b,c,d,e,arg);
       // RICO's 1000+ wrappers use rico:package::class. Its static art
       // (700 + 100 + token index) uses the ordinary dotted class name.
       char *split = strstr(name + 5, "::");
       if (!split) return next(a,b,c,d,e,arg);
-      memcpy(name + node.length - 4, wasd ? "815" : dial ? "814" : "810", 4);
+      if (selector) {
+        snprintf(strrchr(name,'_')+1,4,"%u",700+target);
+      } else if (locals) {
+        snprintf(strrchr(name,'_')+1,4,"%u",700+local);
+      } else if (door) {
+        char *digits=strrchr(name,'_')+1;
+        snprintf(digits,4,"%u",700+cap);
+#if defined(NI_DEBUG) && defined(NI_ICON_LOG)
+        static atomic_uint lastCap;
+        if (atomic_exchange(&lastCap,cap)!=cap)
+          diag("audit icon source=%u replacement=%u\n",(unsigned)interactionSource,cap);
+#endif
+      }
+      else
+        memcpy(name + node.length - 4, wasd ? "815" : dial ? "814" : "810", 4);
       *split = '.';
       memmove(split + 1, split + 2, strlen(split + 2) + 1);
       // Hide the fixed drawing only once the movable copy is rendering.

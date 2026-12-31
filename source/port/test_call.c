@@ -33,9 +33,33 @@ static bool readDoor(uintptr_t addr, uint8_t *out, size_t len) {
   memcpy(out, &value, len);
   return true;
 }
+static bool readIcon(uintptr_t a,uint8_t *out,size_t n) {
+  memcpy(out,(void *)a,n);
+  return true;
+}
+static uintptr_t __attribute__((ms_abi))
+captureIcon(uintptr_t a,uintptr_t b,uintptr_t c,uintptr_t d,uintptr_t e,uintptr_t arg) {
+  IconString *node=(IconString *)((IconValue *)arg)->node;
+  return !strcmp((char *)node->text,(char *)a);
+}
+static void expectIcon(const char *input,const char *expected) {
+  IconString node={.text=(uintptr_t)input,.length=strlen(input)};
+  IconValue value={.node=(uintptr_t)&node};
+  api.memory.read=readIcon;
+  originalDefinition=(uintptr_t)captureIcon;
+  assert(ringDefinition((uintptr_t)expected,0,0,0,0,(uintptr_t)&value));
+  originalDefinition=0;
+  api.memory.read=readDoor;
+}
+static bool phoneUp;
+static bool phoneInject(uintptr_t u,uint8_t k,bool down) {
+  assert(k==38 && down!=phoneUp);
+  phoneUp=down;
+  return true;
+}
 static int direction;
 static bool shopInject(uintptr_t u, uint8_t k, bool down) {
-  assert(k == 'W' || k == 'S' || k==160 || k==162);
+  assert(k == 'A' || k == 'W' || k == 'S' || k==160 || k==162);
   direction = down ? k : 0;
   return true;
 }
@@ -51,8 +75,13 @@ static bool cameraEvent(unsigned pad, unsigned kind, float value) {
   return true;
 }
 static int rideType;
+static bool armed;
 static bool vehicleNative(uint64_t id,const uint64_t *args,size_t n,uint64_t *out,size_t size) {
   switch(id) {
+  case 0xF5C1568E3496F097ULL:
+    assert(n==2 && args[0]==1 && args[1]==6);
+    out[0]=armed;
+    break;
   case 0x6471F11FF69D8A77ULL: out[0]=1; break;
   case 0xE5D157829F6B52FEULL: out[0]=2; break;
   case 0x3893EDB145357016ULL:
@@ -85,7 +114,46 @@ static bool chord(unsigned source,unsigned kind,float value) {
   }
   return true;
 }
+static unsigned sentIds[4], sentCount;
+static int throwReleases;
+static float lookX,lookY;
+static bool throwEvent(unsigned source,unsigned kind,float value) {
+  assert(kind==3);
+  if (source==0x300c) { assert(value==0); throwReleases++; }
+  else if (source==0x3012) lookX=value;
+  else { assert(source==0x3013); lookY=value; }
+  return true;
+}
+static int aimEdges;
+static bool aimEvent(unsigned source,unsigned kind,float value) {
+  assert(source==0x3009 && kind==3 && value==(aimEdges%2 ? 0.f : 1.f));
+  aimEdges++;
+  return true;
+}
+static bool actionNative(uint64_t id,const uint64_t *args,size_t n,uint64_t *out,size_t size) {
+  assert(id==0x045C4FA1175DA798ULL && n==3 && sentCount<4);
+  sentIds[sentCount++]=args[1];
+  return true;
+}
+static bool lookNative(uint64_t id,const uint64_t *args,size_t n,uint64_t *out,size_t size) {
+  assert(id==0x045C4FA1175DA798ULL && n==3);
+  if (args[1]==0x76a273f9 || args[1]==action_id("INPUT_CONTEXT_RT")) return true;
+  assert(args[1]==action_id("INPUT_LOOK_LR") || args[1]==action_id("INPUT_LOOK_UD"));
+  uint32_t bits=args[2];
+  memcpy(args[1]==action_id("INPUT_LOOK_LR") ? &lookX : &lookY,&bits,4);
+  return true;
+}
+static int quickBlocks;
+static bool drawDown(uint8_t key) { return key=='U'; }
+static bool drawNative(uint64_t id,const uint64_t *args,size_t n,uint64_t *out,size_t size) {
+  assert(id==0xF863094301664992ULL && n==3 && args[1]==action_id("INPUT_QUICK_EQUIP_ITEM"));
+  quickBlocks++;
+  return true;
+}
 int main(void) {
+  binds[CARAIM][125]=binds[INSPECTHOLD][124]=true;
+  assert(touchPad(27)==0x3005 && touchPad(13)==0x3006);
+  assert(touchPad(39)==0x3001 && !touchPad(0));
   assert(cameraView(0x3de01f9) && !cameraView(0x3fe01f9));
   assert(!cameraView(0x3ca01f9));
   filterPoll(true,1,100,cameraEvent);
@@ -99,6 +167,19 @@ int main(void) {
   api.memory.read = readPhone;
   binds[FOCUSKEY][20]=true;
   mapContext=0x1e420821;
+  api.input_ext.inject_key=phoneInject;
+  binds[USEPHONE][126]=true;
+  assert(vehiclePhone(4,100) && phoneUp);
+  assert(!vehiclePhone(0,110));
+  releasePhoneTap(140,true);
+  assert(phoneUp);
+  releasePhoneTap(190,true);
+  assert(!phoneUp);
+  assert(vehiclePhone(4,200));
+  releasePhoneTap(210,false);
+  assert(!phoneUp);
+  binds[USEPHONE][126]=false;
+  api.input_ext.inject_key=NULL;
   for(int i=1;i<=2;i++) {
     assert(gameplayKey(20,true,0));
     focusTick(i*100,false,chord);
@@ -110,6 +191,17 @@ int main(void) {
   }
   api.memory.read=NULL;
   binds[FOCUSKEY][20]=false;
+  api.memory.read=readPhone;
+  for(unsigned k=124;k<=130;k++){
+    binds[FOCUSKEY][k]=true;
+    assert(mouseShortcut(k,true) && focusPending);
+    focusTick(1000+k*100,false,chord);
+    assert(focusMask==3 && mouseShortcut(k,false));
+    focusTick(1070+k*100,false,chord);
+    assert(!focusMask && !focusPending);
+    binds[FOCUSKEY][k]=false;
+  }
+  api.memory.read=NULL;
   api.title_base = 1;
   api.title_image_size = 0xab7b118;
   api.memory.read = readDoor;
@@ -128,6 +220,206 @@ int main(void) {
   prompts[0][2] = 0x76a273f9;
   prompts[0][14] = 2;
   prompts[0][19] = 1;
+  api.natives.invoke=actionNative;
+  mapContext=0x1e420821;
+  binds[SIGNALLEFT][37]=true;
+  assert(gameplayKey(37,true,0) && gameplayKey(37,false,0));
+  contextualTick();
+  assert(sentCount==1 && sentIds[0]==action_id("INPUT_VEH_INDICATOR_LEFT"));
+  binds[SIGNALLEFT][37]=false;
+  mapContext=0x201d8;
+  primary[MENUBACKKEY]=27; primary[FRONTSELECT]=13;
+  binds[SCROLLDOWNKEY][130]=true; binds[SCROLLUPKEY][129]=true;
+  prompts[0][0]=103; prompts[0][2]=0x156f7119;
+  assert(detailsScroll(mapContext,130,100,throwEvent) && lookY==1);
+  detailsRelease(210,throwEvent);
+  assert(!lookY);
+  assert(detailsScroll(mapContext,129,250,throwEvent) && lookY==-1);
+  detailsRelease(0,throwEvent);
+  assert(!lookY);
+  prompts[1][0]=101; prompts[1][2]=0xc7b5340a;
+  prompts[1][14]=2; prompts[1][19]=1;
+  assert(!detailsScroll(mapContext,130,300,throwEvent));
+  memset(prompts[1],0,sizeof prompts[1]);
+  mapContext=0x1e420821;
+  prompts[0][0]=110;
+  prompts[0][2]=RIDE_PROMPT;
+  binds[PANELHOLD][128]=binds[PANELNEXT][124]=true;
+  primary[PANELNEXT]=124;
+  primary[COVERPAD]='Q';
+  assert(!panelEdge(124,true));
+  previous=16;
+  assert(panelEdge(124,true));
+  panelTick(100,true,cameraEvent);
+  assert(cameraButton==0x300b);
+  assert(panelEdge(124,true));
+  panelTick(160,true,cameraEvent);
+  assert(!cameraButton);
+  previous=0;
+  assert(panelEdge(124,false));
+  panelTick(170,true,cameraEvent);
+  assert(!panelCap && !panelEdge(124,true));
+  binds[PANELHOLD][128]=binds[PANELNEXT][124]=false;
+  assert(!rideEdge(125,true)); // regular driving
+  mapContext=0x13ca01f9;
+  assert(!rideEdge(125,true)); // same icon while walking
+  mapContext=0x12420821;
+  assert(!rideEdge(124,true));
+  assert(rideEdge(125,true));
+  rideTick(true,aimEvent);
+  rideTick(true,aimEvent);
+  assert(aimEdges==1 && !npcHeld && !npcStart);
+  binds[BACK]['S']=true;
+  assert(key(0,'S',true,0,0) && key(0,'S',false,0,0));
+  binds[BACK]['S']=false;
+  prompts[0][2]=1;
+  assert(rideEdge(125,false));
+  rideTick(true,aimEvent);
+  assert(aimEdges==2 && !ridePad);
+  prompts[0][2]=RIDE_PROMPT;
+  assert(rideEdge(125,true));
+  rideTick(true,aimEvent);
+  mapContext=0x1e420821;
+  rideTick(true,aimEvent);
+  assert(aimEdges==4 && !rideKey && !ridePad);
+  aimEdges=0;
+  puts("RydeMe passenger RMB, release, back key and normal driving isolation passed");
+  prompts[0][0]=116;
+  prompts[0][2]=0x76a273f9;
+  assert(gameplayKey(38,true,0));
+  contextualTick();
+  assert(sentCount==1);
+  assert(gameplayKey(38,false,0));
+  contextualTick();
+  assert(sentCount==1);
+  api.natives.invoke=vehicleNative;
+  promptPads(100,true,cameraEvent);
+  assert(!cameraButton && !npcHeld);
+  previous=2;
+  prompts[0][2]=0;
+  assert(npcPrompt());
+  prompts[0][14]=0;
+  assert(!npcPrompt());
+  prompts[0][14]=2;
+  npcPending=npcPrompt();
+  prompts[0][2]=0x76a273f9;
+  promptPads(110,true,cameraEvent);
+  assert(cameraButton==0x3000 && npcHeld);
+  api.natives.invoke=actionNative;
+  contextualTick();
+  promptPads(130,true,cameraEvent);
+  contextualTick();
+  assert(sentCount==1 && cameraButton==0x3000);
+  previous=0;
+  promptPads(140,true,cameraEvent);
+  contextualTick();
+  assert(sentCount==1 && !localsCap);
+  api.natives.invoke=vehicleNative;
+  assert(!cameraButton && !npcHeld);
+  // No Up picture is drawn before the local is targeted.
+  prompts[0][0]=109;
+  previous=2;
+  assert(vehicleRmb(2,2,150));
+  promptPads(200,true,cameraEvent);
+  assert(!cameraButton);
+  previous=0;
+  assert(!vehicleRmb(0,0,210));
+  promptPads(310,true,cameraEvent);
+  assert(!cameraButton);
+  previous=2;
+  assert(vehicleRmb(2,2,320));
+  promptPads(480,true,cameraEvent);
+  assert(cameraButton==0x3000 && npcHeld);
+  binds[PROVOKE]['F']=binds[LOCKON_NEG]['F']=true;
+  previous=2;
+  api.natives.invoke=actionNative;
+  assert(gameplayKey('F',true,0));
+  assert(gameplayKey('F',true,1));
+  promptPads(490,true,cameraEvent);
+  assert(sentCount==2 && sentIds[1]==action_id("INPUT_INTERACT_LOCKON_NEG"));
+  binds[GREETKEY]['R']=true;
+  assert(gameplayKey('R',true,0) && gameplayKey('R',true,1));
+  promptPads(495,true,cameraEvent);
+  promptPads(496,true,cameraEvent);
+  assert(sentCount==3 && sentIds[2]==action_id("INPUT_INTERACT_LOCKON_POS"));
+  assert(gameplayKey('R',false,0));
+  binds[GREETKEY]['R']=false;
+  api.natives.invoke=vehicleNative;
+  previous=0;
+  assert(!vehicleRmb(0,0,500));
+  promptPads(500,true,cameraEvent);
+  assert(gameplayKey('F',true,1) && gameplayKey('F',false,0));
+  assert(!gameplayKey('F',true,0) && !gameplayKey('F',false,0));
+  binds[PROVOKE]['F']=binds[LOCKON_NEG]['F']=false;
+  assert(!cameraButton && !npcHeld);
+  armed=true;
+  promptPads(600,true,cameraEvent);
+  assert(!vehicleRmb(2,2,620));
+  armed=false;
+  api.natives.invoke=actionNative;
+  mapContext=0x38a01f9 | (1u<<INSPECT_ZOOM);
+  binds[INSPECTKEY]['V']=true;
+  assert(gameplayKey('V',true,0) && gameplayKey('V',false,0));
+  promptPads(200,true,cameraEvent);
+  assert(cameraButton==0x300d);
+  promptPads(276,true,cameraEvent);
+  assert(!cameraButton);
+  // Holding zoom during exit must not transfer that press to weapon fire.
+  previous=1;
+  assert(gameplayKey('V',true,0) && gameplayKey('V',false,0));
+  promptPads(300,true,cameraEvent);
+  assert(!cameraButton && inspectPending);
+  assert(drainZoom(1));
+  promptPads(316,true,cameraEvent);
+  assert(cameraButton==0x300d);
+  mapContext=0x13ca01f9;
+  promptPads(336,true,cameraEvent);
+  assert(!cameraButton && drainZoom(1));
+  assert(!drainZoom(0) && !drainZoom(1));
+  previous=0;
+  binds[INSPECTKEY]['V']=false;
+  mapContext=0x13ca01f9;
+  prompts[0][0]=129;
+  primary[GALLERYKEY]='H'; binds[GALLERYKEY]['H']=true;
+  assert(gameplayKey('H',true,0));
+  contextualTick();
+  assert(sentCount==4 && sentIds[3]==action_id("INPUT_GAME_MENU_EXTRA_OPTION"));
+  prompts[0][14]=0;
+  contextualTick();
+  assert(gameplayKey('H',false,0) && !gameplayKey('H',true,0));
+  // Replay the transition from phone Select to the captured photo screen.
+  sentCount=0;
+  mapContext=0;
+  phone=phoneContext=true;
+  prompts[0][0]=109;
+  prompts[0][2]=0x53296b75;
+  binds[GALLERYZOOM][124]=binds[PHONELEFT][37]=binds[PHONERIGHT][39]=true;
+  assert(!photoKey(124,true));
+  prompts[0][14]=2;
+  assert(photoKey(124,true));
+  photoTick(600,true,cameraEvent);
+  photoTick(625,true,cameraEvent);
+  assert(photoKey(124,false));
+  photoTick(640,true,cameraEvent);
+  assert(sentCount==2 && sentIds[0]==PHOTO_ZOOM_ID && sentIds[1]==PHOTO_ZOOM_ID);
+  assert(key(0,37,true,0,0) && key(0,37,true,1,0) && key(0,37,false,0,0));
+  photoTick(650,true,cameraEvent);
+  assert(cameraButton==0x3003);
+  photoTick(710,true,cameraEvent);
+  assert(!cameraButton);
+  assert(key(0,39,true,0,0));
+  photoTick(720,true,cameraEvent);
+  assert(cameraButton==0x3001);
+  prompts[0][2]=0x76a273f9;
+  photoTick(725,true,cameraEvent);
+  assert(!cameraButton && key(0,39,false,0,0) && !photoKey(124,true));
+  phone=phoneContext=false;
+  binds[GALLERYZOOM][124]=binds[PHONELEFT][37]=binds[PHONERIGHT][39]=false;
+  puts("Gallery zoom hold, left/right tap, repeat and exit passed");
+  prompts[0][14]=2;
+  prompts[0][0]=109;
+  mapContext=0;
+  api.natives.invoke=NULL;
   assert(promptMatch(109,false));
   assert(!interactionPair(109));
   assert(!mouse(0,1,0,0,0)); // generic LMB is not a door kick
@@ -137,6 +429,165 @@ int main(void) {
   prompts[1][19] = 1;
   assert(interactionPair(109));
   binds[AIMKEY][125] = true;
+  mapContext=0x13ca01f9;
+  binds[THROWKEY][124]=binds[BREAKKEY][124]=true;
+  assert(itemContext(1,100)==BREAKKEY);
+  api.input.is_key_down=drawDown;
+  api.natives.invoke=drawNative;
+  binds[HOLSTERKEY]['U']=binds[QUICKITEMKEY]['U']=true;
+  propDrawTick();
+  assert(!quickBlocks);
+  bottleHand=true;
+  propDrawTick();
+  assert(quickBlocks==1);
+  binds[QUICKITEMKEY]['U']=false;
+  binds[QUICKITEMKEY]['I']=true;
+  propDrawTick();
+  assert(quickBlocks==1);
+  binds[HOLSTERKEY]['U']=binds[QUICKITEMKEY]['I']=false;
+  api.input.is_key_down=NULL;
+  api.natives.invoke=NULL;
+  assert(itemContext(1,100)==THROWKEY);
+  binds[FIREKEY][124]=true;
+  primary[FIREKEY]=124;
+  binds[THROWKEY][124]=false;
+  binds[THROWKEY]['T']=true;
+  assert(itemPress(124,1,100) && !throwActive);
+  binds[THROWKEY]['T']=false;
+  binds[THROWKEY][124]=true;
+  throwActive=true;
+  itemHeld=124;
+  itemAction=THROWKEY;
+  itemMouse=1;
+  assert(mouse(0,1,12,-9,0));
+  throwTick(true,2100,.016,throwEvent);
+  assert(throwActive && !throwReleases && lookX>0 && lookY>0);
+  throwTick(true,5000,.016,throwEvent);
+  assert(throwActive && !throwReleases && !lookX && !lookY);
+  api.natives.invoke=lookNative;
+  assert(mouse(0,1,-3,2,0) && mouse(0,1,-3,2,0));
+  throwTick(true,5008,.016,throwEvent);
+  assert(fabsf(lookX+6.f/28.8f)<.00001f && fabsf(lookY-4.f/28.8f)<.00001f);
+  assert(!aimStick && !throwReleases);
+  api.natives.invoke=NULL;
+  assert(mouse(0,0,0,0,0));
+  throwTick(true,5016,.016,throwEvent);
+  throwTick(true,5032,.016,throwEvent);
+  assert(!throwActive && throwReleases==1);
+  for (int armed=0; armed<2; ++armed) {
+    mapContext=armed ? 0x13ca01f9 : 0x13c821f9;
+    weaponEquipped=armed;
+    assert(!itemPress(124,3,100));
+    itemAction=THROWKEY; itemMouse=1; itemHeld=124; throwActive=true;
+    aimDX=9; aimStick=true;
+    throwTick(throwAllowed(),5050,.016,throwEvent);
+    assert(!throwActive && !itemMouse && !itemHeld && !aimStick && !aimDX);
+    assert(throwReleases==2+armed);
+  }
+  weaponEquipped=false;
+  mapContext=0x13ca01f9;
+  api.natives.invoke=actionNative;
+  sentCount=0;
+  previous=2;
+  propAimTick(true,100,aimEvent);
+  mapContext=0x1b8a01f9;
+  prompts[0][14]=0;
+  propAimTick(true,110,aimEvent);
+  assert(itemContext(3,110)==THROWKEY);
+  prompts[0][14]=2;
+  mapContext=0x13ca01f9;
+  assert(aimEdges==1 && sentCount==2 && sentIds[0]==action_id("INPUT_AIM"));
+  previous=0;
+  propAimTick(true,120,aimEvent);
+  assert(aimEdges==2 && !propAimHeld);
+  previous=2;
+  propAimTick(true,130,aimEvent);
+  bottleHand=false;
+  propAimTick(true,140,aimEvent);
+  assert(aimEdges==4 && !propAimHeld);
+  propAimTick(true,150,aimEvent);
+  assert(aimEdges==4 && sentCount==3);
+  previous=0;
+  bottleHand=false;
+  assert(itemContext(3,100)==BREAKKEY);
+  prompts[1][19]=0;
+  assert(itemContext(3,100)==THROWKEY);
+  prompts[1][19]=1;
+  sentCount=0;
+  api.natives.invoke=actionNative;
+  assert(itemPress(124,1,100));
+  itemTick(100);
+  assert(sentCount==1 && sentIds[0]==action_id("INPUT_MELEE_ATTACK_HOLD_ON"));
+  itemHeld=0;
+  binds[BREAKKEY][124]=false;
+  binds[BREAKKEY]['B']=true;
+  assert(itemPress(124,1,110) && !breakPending);
+  assert(gameplayKey('B',true,0) && gameplayKey('B',false,0));
+  itemTick(120);
+  assert(sentCount==2);
+  bottleHand=true;
+  assert(!gameplayKey('B',true,0) && !breakPending);
+  bottleHand=false;
+  prompts[1][19]=0;
+  assert(!itemPress(124,1,150));
+  binds[BREAKKEY]['G']=true;
+  primary[BREAKKEY]='G';
+  updateDoorCap(150);
+  assert(doorCap==128);
+  const char *clickIcon="rico:input_icons::Main_Button_1109";
+  const char *aimIcon="rico:input_icons::Main_Button_1110";
+  panelCap=109;
+  expectIcon(clickIcon,clickIcon);
+  panelCap=0;
+  localsCap=110;
+  expectIcon("rico:input_icons::Main_Button_1116","input_icons.Main_Button_810");
+  localsCap=112;
+  expectIcon("rico:input_icons::Main_Button_816","input_icons.Main_Button_812");
+  localsCap=0;
+  expectIcon(clickIcon,"input_icons.Main_Button_828");
+  expectIcon("rico:input_icons::Main_Button_1037","input_icons.Main_Button_828");
+  expectIcon("rico:input_icons::Main_Button_809","input_icons.Main_Button_828");
+  expectIcon(aimIcon,aimIcon);
+  weaponEquipped=true;
+  updateDoorCap(150);
+  expectIcon(clickIcon,clickIcon);
+  assert(!itemPress(124,3,150) && !itemPress('G',1,150));
+  weaponEquipped=false;
+  mapContext=0x38a01f9;
+  updateDoorCap(150);
+  assert(!doorCap && !itemPress(124,1,150) && !itemPress('G',1,150));
+  expectIcon(clickIcon,clickIcon);
+  prompts[1][19]=1;
+  assert(!itemContext(3,150));
+  prompts[1][19]=0;
+  mapContext=0x13ca01f9;
+  primary[BREAKKEY]='B';
+  updateDoorCap(150);
+  assert(doorCap==123);
+  expectIcon(clickIcon,"input_icons.Main_Button_823");
+  assert(bindingCap(127)==112 && bindingCap(112)==158);
+  primary[BREAKKEY]=0;
+  updateDoorCap(150);
+  assert(!doorCap);
+  expectIcon(clickIcon,clickIcon);
+  primary[BREAKKEY]='G';
+  bottleHand=true;
+  updateDoorCap(150);
+  assert(!doorCap);
+  expectIcon(clickIcon,clickIcon);
+  primary[BREAKKEY]=0;
+  assert(!gameplayKey('G',true,0) && !breakPending);
+  bottleHand=false;
+  assert(gameplayKey('G',true,0) && gameplayKey('G',false,0));
+  itemTick(150);
+  assert(sentCount==3 && sentIds[2]==action_id("INPUT_MELEE_ATTACK_HOLD_ON"));
+  prompts[0][14]=0;
+  assert(!gameplayKey('G',true,0));
+  prompts[0][14]=2;
+  binds[BREAKKEY]['G']=false;
+  prompts[1][19]=1;
+  binds[BREAKKEY]['B']=binds[THROWKEY][124]=false;
+  api.natives.invoke=NULL;
   assert(!throwing(1, 100));
   assert(throwing(3, 100));
   prompts[0][0] = 143; // V, Drink
@@ -147,8 +598,14 @@ int main(void) {
   mapContext = 0x3ca01f9;
   primary[USEITEM] = 'V';
   binds[TAKEBEER]['F'] = true;
+  binds[INTERACTKEY]['F'] = true;
+  primary[INTERACTKEY] = 'F';
+  assert(!gameplayKey('F',true,0) && !beerHeld && !beerUntil);
+  assert(!gameplayKey('F',false,0));
+  prompts[1][19]=0;
   assert(gameplayKey('F',true,0) && beerHeld == 'F');
   assert(gameplayKey('F',false,0) && !beerHeld);
+  prompts[1][19]=1;
   binds[TAKEBEER]['V'] = binds[POVKEY]['V'] = true;
   assert(gameplayKey('V',true,0) && beerHeld == 'V');
   assert(gameplayKey('V',false,0));
@@ -158,6 +615,9 @@ int main(void) {
   mapContext = 0xa0820;
   api.input_ext.inject_key = shopInject;
   primary[FORWARD]='W'; primary[BACK]='S';
+  primary[LEFTKEY]='A'; binds[MENULEFTKEY][37]=true;
+  assert(gameplayKey(37,true,0) && direction=='A' && !signalPending);
+  assert(gameplayKey(37,false,0) && !direction);
   assert(gameplayKey(38,true,0) && direction=='W');
   assert(gameplayKey(38,false,0) && !direction);
   assert(gameplayKey(40,true,0) && direction=='S');
@@ -172,6 +632,7 @@ int main(void) {
   rideType=1;
   bikePoll(1000);
   assert(pedalBike && !motorcycle);
+  binds[WHEELIE][17]=binds[MOTOLEAN][16]=true;
   binds[BIKEFAST][16] = true;
   assert(gameplayKey(16,true,0) && direction==162 && gameplayKey(16,false,0) && !direction);
   assert(gameplayKey(17,true,0) && direction==160 && gameplayKey(17,false,0) && !direction);
@@ -233,6 +694,16 @@ int main(void) {
   assert(gameplayKey('R', false, 0));
   assert(!gameplayKey(38, true, 0));
   mapContext = 1u << VEHACCEL;
+  profileReady=true;
+  assert(key(0,'U',true,0,0) && key(0,'U',false,0,0));
+  assignedKey['U']=true;
+  assert(!key(0,'U',true,0,0));
+  assignedKey['U']=false;
+  binds[VIEWKEY][112]=binds[OPENMAP][112]=assignedKey[112]=true;
+  assert(key(0,112,true,0,0) && requested && requested==directMapRequest);
+  assert(!useView(1u<<MAPINPUT,1) && !focusPending);
+  assert(key(0,112,false,0,0));
+  requested=directMapRequest=0;
   assert(key(0, 'J', true, 0, 0));
   assert(key(0, 'L', true, 0, 0));
   assert(key(0, 'J', true, 1, 0));
@@ -241,9 +712,9 @@ int main(void) {
   assert(key(0, 'L', false, 0, 0));
   assert(!key(0, 'J', true, 0, 0));
   mapContext = 1u << VEHACCEL;
-  assignedJ = true;
+  assignedKey['J'] = true;
   assert(!key(0, 'J', true, 0, 0));
-  assignedJ = false;
+  assignedKey['J'] = false;
   mapContext = 0;
   api.title_base = 1;
   api.title_image_size = 0xab7b118;
