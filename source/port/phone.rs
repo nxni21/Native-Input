@@ -475,6 +475,39 @@ pub fn arrows() -> i32 {
     std::mem::take(&mut state().arrows)
 }
 
+// BuckMe draws the amount chevrons above the focused confirmation sheet.
+// Use phone-local coordinates, independent of resolution and phone tilt.
+fn amount_direction(x: f32, y: f32, selected_y: f32) -> Option<i32> {
+    if selected_y < 0.72 || !(0.225..=0.335).contains(&y) { return None; }
+    match x {
+        0.025..=0.20 => Some(37),
+        0.80..=0.975 => Some(39),
+        _ => None,
+    }
+}
+
+pub fn amount_arrow() -> Option<i32> {
+    let mut st = state();
+    let (since, _) = st.tap?;
+    if now_us().saturating_sub(since) > TAP_LASTS_US { return None; }
+    let v = st.view?;
+    let [x,y] = st.finger?.at;
+    let dir = amount_direction(x/v.canvas[0], y/v.canvas[1], v.centre[1]/v.canvas[1])?;
+    // Never send Select to the highlighted transfer button for this tap.
+    st.tap = None;
+    st.hover = false;
+    Some(dir)
+}
+
+#[test]
+fn amount_chevrons_are_separate_from_confirmation() {
+    assert_eq!(amount_direction(0.89,0.28,0.83),Some(39));
+    assert_eq!(amount_direction(0.11,0.28,0.83),Some(37));
+    assert_eq!(amount_direction(0.90,0.83,0.83),None);
+    assert_eq!(amount_direction(0.89,0.28,0.40),None);
+    assert_eq!(amount_direction(0.5,0.28,0.83),None);
+}
+
 /// Once for each tap: press select now.
 pub fn tapped() -> bool {
     let mut st = state();

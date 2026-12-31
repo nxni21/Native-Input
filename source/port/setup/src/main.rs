@@ -113,7 +113,7 @@ fn apply(home: &Path, folder: &Path, choice: &str) -> Result<()> {
                     "INPUT_GAME_MENU_RIGHT = ArrowRight\nINPUT_GAME_MENU_RIGHT = WheelDown\n",
                 );
             if updated != text {
-                let backup_path = root.join("jf-touch.before-2.6.1.txt");
+                let backup_path = root.join("jf-touch.before-2.6.2.txt");
                 if !backup_path.exists() {
                     save(&backup_path, text.as_bytes())?;
                 }
@@ -177,7 +177,7 @@ fn run() -> Result<()> {
     if folder.file_name().and_then(|s| s.to_str()) != Some("native-input") {
         return Err("Run from the installed native-input folder.".into());
     }
-    println!("Native Input v2.6.1  •  Keybindings\n\nClose PengVIn before continuing.\n\n  1   Install     Use Native Input controls\n  2   Uninstall   Restore previous controls\n  0   Cancel\n\nYour saved profiles and mod files will be kept.\n");
+    println!("Native Input v2.6.2  •  Keybindings\n\nClose PengVIn before continuing.\n\n  1   Install     Use Native Input controls\n  2   Uninstall   Restore previous controls\n  0   Cancel\n\nYour saved profiles and mod files will be kept.\n");
     print!("Choose [1, 2 or 0]  ");
     io::stdout().flush()?;
     let mut line = String::new();

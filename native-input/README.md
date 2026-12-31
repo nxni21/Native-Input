@@ -1,4 +1,4 @@
-# Native Input 2.6.1
+# Native Input 2.6.2
 
 ## !IMPORTANT!
 
@@ -7,7 +7,7 @@
 > [!WARNING]
 > Assigning too many actions to one key or mouse button can cause missed inputs or trigger the wrong action. This is a PengVIn limitation. In **F2**, select the key to see what shares it. Give actions used on the same screen separate bindings.
 
-If F2 says your profile does not match after installing 2.6.0, close PengVIn and run **1 — Install** with the 2.6.1 setup tool. It repairs the settings format without resetting your saved slots.
+If F2 says your profile does not match after installing 2.6.0, close PengVIn and run **1 — Install** with the current setup tool. It repairs the settings format without resetting your saved slots.
 
 ## Install or uninstall keybindings
 
@@ -57,7 +57,7 @@ Setup uses `~/.config/PengVIn/native-input/jf-touch.txt` so existing layouts and
 
 If the game uses different keys from F2, close PengVIn and run Setup again with **1**. Restart the game whenever F2 reports pending changes.
 
-## New controls in 2.6.1
+## Phone, vehicle and menu controls
 
 These are the bundled defaults. Existing profiles may use different keys. Check **F2 → Settings → All actions** before changing a saved layout.
 
@@ -66,6 +66,7 @@ These are the bundled defaults. Existing profiles may use different keys. Check 
 | Switch character | Hold **Alt**, then left-click to switch. Release **Alt** to return to normal controls. |
 | Browse Gallery | Press **H** at the Gallery prompt. Use **Left/Right** to browse and hold **LMB** to zoom. |
 | Handle calls | Right-click to refuse an incoming call or end the current call. |
+| Adjust a BuckMe amount | Tap the amount arrows or use **Left/Right**. Press **Enter** to select the highlighted option. |
 | Talk from a vehicle | Hold **RMB** on a local or your RydeMe driver. Use **R** to greet or defuse and **F** to provoke when offered. |
 | Browse tattoos | Use **Left/Right** or **A/D** to browse designs. |
 | Read character details | Scroll the mouse wheel in the **Jason & Lucia** tab. |
@@ -140,6 +141,7 @@ Press **M** or **F1** once. Set the game’s View Button to Map. Under **F2 → 
 | Pan | Hold left mouse and drag |
 | Set a destination | Left click or Enter |
 | Zoom outdoors | Mouse wheel |
+| Leave an interior map | Scroll down unless the game locks the interior view. |
 | Open the location list | Right Arrow or D (cursor mode) |
 | Browse locations | Up/Down arrows or W/S |
 | Close the list | Left Arrow or A |

@@ -162,6 +162,16 @@ static void cancelPanLerp(uintptr_t c) {
     api.memory.write(c + 0x478, (uint8_t *)&zero, 4);
   }
 }
+// JF interior zoom-out. Fail closed if this build cannot report its lock.
+static bool exitInterior(uintptr_t base, int wheel) {
+  uintptr_t mgr;
+  uint8_t locked, bytes[8];
+  static const uint8_t sig[]={0x56,0x57,0x53,0x48,0x83,0xec,0x20,0x48};
+  return wheel<0 && api.title_image_size>=0x74fc268 &&
+      READMAP(base+0x74fc260,mgr) && mgr && mgr<=UINTPTR_MAX-0x486 &&
+      READMAP(mgr+0x486,locked) && !locked &&
+      READMAP(base+0x22da980,bytes) && !memcmp(bytes,sig,sizeof sig);
+}
 static void mapUpdate(uintptr_t user, pengvin_regs_t *regs) {
   uintptr_t h = regs->rsi, base = api.title_base, vt, bound, c = regs->rax,
             view;
@@ -230,7 +240,13 @@ static void mapUpdate(uintptr_t user, pengvin_regs_t *regs) {
     scaleDrag(delta, speed);
     GAME(0x22daac0, uint8_t, uintptr_t, float *)(c, delta);
   }
-  if (wheel && READMAP(c + 0x3cc, inside) && !inside)
+  if (wheel && !READMAP(c + 0x3cc, inside)) wheel=0;
+  if (wheel && inside) {
+    if (exitInterior(base,wheel)) {
+      GAME(0x22da980, void, uintptr_t, uint8_t, uint8_t)(c,0,1);
+      GAME(0x23240c0, void, uintptr_t, uint8_t)(h,1);
+    } else wheel=0;
+  } else if (wheel)
     GAME(0x22daf20, uint8_t, uintptr_t, float,
          float *)(c, powf(1.24f, fminf(12, fmaxf(-12, wheel))), pos);
   if (dragging || wheel) {

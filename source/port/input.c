@@ -162,6 +162,13 @@ static void photoTick(long now,bool ready,bool (*send)(unsigned,unsigned,float))
     diag("gallery browse pad=%u sent=%d\n",next,sent);
   }
 }
+static unsigned bindingCap(unsigned k);
+static bool phoneForm(void) {
+  if (!phone || !phoneContext || !touchEnabled || menu || hostMap || onMap()) return false;
+  unsigned accept=bindingCap(primary[FRONTSELECT]), back=bindingCap(primary[MENUBACKKEY]);
+  return accept && back && promptAction(accept,false,false)==0x43dbf61f &&
+         promptAction(back,false,false)==0x308588e6;
+}
 static bool phoneKey(unsigned k, bool down) {
   unsigned button = phoneHeld[k];
   if (button) {
@@ -198,8 +205,14 @@ static bool phoneKey(unsigned k, bool down) {
   else if (binds[PHONELEFT][k]) button=0x3003;
   else if (binds[PHONEACCEPT][k]) button=0x3006;
   else return false;
-  if (touchEnabled && touch && button != 0x3005)
+  if (touchEnabled && touch && button != 0x3005) {
+    // Let the selectable phone form use the same pad queue as a gesture.
+    if ((button==0x3001 || button==0x3003 || button==0x3006) && phoneForm()) {
+      click=button==0x3001 ? 39 : button==0x3003 ? 37 : 13;
+      diag("phone form key=%u pad=%u\n",k,button);
+    }
     phoneHeld[k] = 1;
+  }
   else if (pairedEvent(button, 7, 1.f))
     phoneHeld[k] = button;
   else
@@ -1311,9 +1324,11 @@ static bool mouseRoute(uintptr_t u,uint8_t b,int dx,int dy,int wheel) {
     b &= ~back;
     edge &= ~back;
     if (touch) {
-      int k = finger(dx, dy, step, b & 1, edge & 1, wheel);
-      if (k)
+      int k = finger(dx, dy, step, b & 1, edge & 1, wheel, !(b&1) && (before&1) && phoneForm());
+      if (k) {
+        if ((before&1) && !(b&1)) diag("phone touch release gesture=%d\n",k);
         click = k;
+      }
     } else {
       if (edge & 1)
         click = 13;
@@ -1539,7 +1554,7 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
       phone = seeing;
     }
     if (phone && touchEnabled && !menu) {
-      int keycode = finger(0, 0, step, !photoKeys[124] && (previous & 1 & ~buttonMask(PHONEBACK)), false, 0);
+      int keycode = finger(0, 0, step, !photoKeys[124] && (previous & 1 & ~buttonMask(PHONEBACK)), false, 0, !(previous&1) && phoneForm());
       if (keycode)
         click = keycode;
     }
@@ -1661,9 +1676,9 @@ bool pengvin_mod_entry(const pengvin_host_api_t *host,
   loadprofile();
   snapshot();
 #ifdef NI_DEBUG
-  static const char build[]="Native Input 2.6.1 Test Build 14 / Input Audit";
+  static const char build[]="Native Input 2.6.2 Test Build 15 / Input Audit";
 #else
-  static const char build[]="Native Input 2.6.1";
+  static const char build[]="Native Input 2.6.2";
 #endif
   diag("build=%s\n",build);
   api.toast(api.ctx,(pengvin_utf8_t){(const uint8_t *)build,sizeof build-1},6000);

@@ -1,5 +1,5 @@
 extern bool setup_phone(uintptr_t), watch(bool);
-extern int finger(int, int, int, bool, bool, int);
+extern int finger(int, int, int, bool, bool, int, bool);
 extern void entry0(void), entry1(void), entry2(void), entry3(void),
     entry4(void), entry5(void), entry6(void), entry7(void), entry8(void);
 uintptr_t originals[9], callbacks[9];

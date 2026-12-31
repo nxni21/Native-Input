@@ -34,7 +34,7 @@ extern "C" fn watch(on: bool) -> bool {
     phone::cursor()
 }
 #[unsafe(no_mangle)]
-extern "C" fn finger(x: i32, y: i32, step: i32, down: bool, start: bool, wheel: i32) -> i32 {
+extern "C" fn finger(x: i32, y: i32, step: i32, down: bool, start: bool, wheel: i32, form: bool) -> i32 {
     if start {
         phone::press()
     }
@@ -42,6 +42,9 @@ extern "C" fn finger(x: i32, y: i32, step: i32, down: bool, start: bool, wheel: 
         phone::wheel(wheel.signum())
     }
     let [h, v] = phone::steer((x, y), step, down).unwrap_or_default();
+    if form && let Some(direction) = phone::amount_arrow() {
+        return direction;
+    }
     if phone::tapped() {
         return 13;
     }

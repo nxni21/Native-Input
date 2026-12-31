@@ -1746,9 +1746,9 @@ static void drawPanel(uintptr_t u, Surface *o) {
   box(o, 0, 0, width, 800, 0x372450, .93);
   box(o, 0, 0, width, 58, INK, .75);
 #ifdef NI_DEBUG
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.1  /  TEST BUILD 14 / INPUT AUDIT", WHITE, 21);
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.2  /  TEST BUILD 15 / INPUT AUDIT", WHITE, 21);
 #else
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.1", WHITE, 21);
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.2", WHITE, 21);
 #endif
   MID(width - 58, 0, 58, 58, "×", WHITE, 32);
   const char *tabs[] = {"KEY BINDINGS", "MOUSE / CAMERA", "STEERING",

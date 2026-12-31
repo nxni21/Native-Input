@@ -1,7 +1,7 @@
 name = "Native Input"
-version = "2.6.1"
+version = "2.6.2"
 author = "nxni21"
-description = "2.6.1 — Custom keyboard and mouse controls, shareable binding profiles, phone touch and mouse map navigation."
+description = "2.6.2 — Custom keyboard and mouse controls, shareable binding profiles, phone touch and mouse map navigation."
 library = "libni.so"
 enabled = false
 abi = "1.6"

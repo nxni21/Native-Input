@@ -2,6 +2,16 @@
 #include <assert.h>
 
 static bool navigating;
+static uint8_t interiorLock;
+static bool interiorRead(uintptr_t addr,uint8_t *out,size_t n) {
+  uintptr_t mgr=0x1000;
+  const uint8_t sig[]={0x56,0x57,0x53,0x48,0x83,0xec,0x20,0x48};
+  if(addr==1+0x74fc260 && n==sizeof mgr) memcpy(out,&mgr,n);
+  else if(addr==mgr+0x486 && n==1) *out=interiorLock;
+  else if(addr==1+0x22da980 && n==sizeof sig) memcpy(out,sig,n);
+  else return false;
+  return true;
+}
 static bool focused(void) { return true; }
 static bool readPhone(uintptr_t addr, uint8_t *out, size_t len) {
   uint64_t value;
@@ -240,6 +250,27 @@ int main(void) {
   prompts[1][0]=101; prompts[1][2]=0xc7b5340a;
   prompts[1][14]=2; prompts[1][19]=1;
   assert(!detailsScroll(mapContext,130,300,throwEvent));
+  api.memory.read=interiorRead;
+  assert(exitInterior(1,-1) && !exitInterior(1,1));
+  interiorLock=1;
+  assert(!exitInterior(1,-1));
+  api.memory.read=readDoor;
+  assert(!exitInterior(1,-1));
+  prompts[0][2]=0x308588e6; prompts[1][2]=0x43dbf61f;
+  touch=phone=phoneContext=touchEnabled=true;
+  mapContext=0;
+  binds[PHONELEFT][37]=binds[PHONERIGHT][39]=binds[PHONEACCEPT][13]=true;
+  for(int i=0;i<3;i++) {
+    unsigned k=(unsigned[]){37,39,13}[i];
+    assert(phoneKey(k,true) && click==k);
+    click=0;
+    assert(phoneKey(k,false) && !click);
+  }
+  prompts[0][2]=0x156f7119;
+  assert(phoneKey(39,true) && !click && phoneKey(39,false));
+  binds[PHONELEFT][37]=binds[PHONERIGHT][39]=binds[PHONEACCEPT][13]=false;
+  touch=phone=phoneContext=false;
+  puts("Interior lock and phone form direction/accept checks passed");
   memset(prompts[1],0,sizeof prompts[1]);
   mapContext=0x1e420821;
   prompts[0][0]=110;
