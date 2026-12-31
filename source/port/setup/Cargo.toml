@@ -1,6 +1,6 @@
 [package]
 name = "native-input-setup"
-version = "2.6.2"
+version = "2.6.3"
 edition = "2021"
 [dependencies]
 toml_edit = "0.25"

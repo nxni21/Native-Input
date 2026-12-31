@@ -367,6 +367,10 @@ static int find(const char *id) {
   assert(0);
   return -1;
 }
+static void assignAndConfirm(enum operation op, const char *key) {
+  changeBinding(op,key);
+  if(bindingWarning.groups) panelkey(13);
+}
 static void pressAt(int x, int y) { pointer(x - px, y - py, 1, 0); }
 
 static unsigned tileW[5], tileH[5], created, pixels;
@@ -595,7 +599,7 @@ int main() {
   carMenu=false;
   sel=prev;
   slot=0;
-  changeBinding(REPLACE,"Tab");
+  assignAndConfirm(REPLACE,"Tab");
   snapshot();
   assert(binds[RADIOPREV][9]);
   assert(!contextKey(9, true, 0));
@@ -608,14 +612,14 @@ int main() {
   assert(!contextKey(9, true, 0));
   sel = prev;
   slot = 0;
-  changeBinding(REPLACE, "K");
+  assignAndConfirm(REPLACE, "K");
   snapshot();
   assert(!binds[RADIOPREV][9] && binds[RADIOPREV]['K']);
   assert(strstr(rows[find("INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV")],"K if RICO_RADIO_WHEEL_OPEN"));
   settingsStart = milliseconds() - 300;
   assert(contextKey('K', true, 0) && contextKey('K', false, 0));
   settingsStart = 0;
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   snapshot();
   assert(binds[RADIOPREV][124]);
   sel = 0;
@@ -644,11 +648,11 @@ int main() {
   assert(uses(focusAction, "F10"));
   sel = focusAction;
   slot = 1;
-  changeBinding(REPLACE, "F11");
+  assignAndConfirm(REPLACE, "F11");
   assert(uses(sel, "F11") && !uses(sel, "F10"));
   assert(!strcmp(rows[find("INPUT_SPECIAL_ABILITY")], "INPUT_SPECIAL_ABILITY = CapsLock unless INPUT_MAP_MENU_OPTION, F11"));
   assert(!strcmp(rows[find("INPUT_SPECIAL_ABILITY_EXIT")], "INPUT_SPECIAL_ABILITY_EXIT = CapsLock, F11"));
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   assert(uses(sel, "F10"));
   puts("Focus secondary synced and reset, Toggle absent from catalog");
   for (int r = 2; r < savedRows; r++) {
@@ -693,55 +697,94 @@ int main() {
   assert(sel == target);
   pressAt(730, 446);
   assert(!strcmp(selected, "LeftClick"));
+  int enter=actionGroup("INPUT_ENTER"), drop=actionGroup("INPUT_DROP");
+  jump(drop);
+  changeBinding(REPLACE,"F");
+  assert(bindingWarning.vehicle && uses(drop,"R") && !uses(drop,"F"));
+  overlay(0,&o);
+  pressAt(warningX()+50,488);
+  assert(!bindingWarning.groups && uses(drop,"R"));
+  jump(enter);
+  changeBinding(REPLACE,"R");
+  assert(bindingWarning.vehicle && uses(enter,"F"));
+  panelkey(27);
+  assert(!bindingWarning.groups && uses(enter,"F"));
+  jump(drop);
+  slot=1;
+  changeBinding(REPLACE,"F");
+  assert(bindingWarning.vehicle);
+  pressAt(warningX()+400,488);
+  assert(!bindingWarning.groups && uses(drop,"F") && uses(drop,"R"));
+  assignAndConfirm(RESET,"");
+  jump(owner[find("INPUT_SCRIPT_RDOWN")]);
+  changeBinding(REPLACE,"F");
+  assert(!bindingWarning.vehicle && bindingWarning.groups>=5 && !uses(sel,"F"));
+  panelkey(27);
+  assert(!uses(sel,"F"));
+  puts("Shared binding popup, alternate assignment, cancel and confirm passed");
   int trunk = owner[find("0x55b98c7d")];
   int equip = owner[find("0xca856cec")],
       cycle = owner[find("INPUT_SELECT_NEXT_WHEEL")];
-  assert(visible(trunk) && uses(trunk, "F") && uses(equip, "E") &&
+  assert(trunk==owner[find("INPUT_CONTEXT")] && visible(trunk) && uses(trunk, "E") && !uses(trunk,"F") && uses(equip, "E") &&
          uses(cycle, "R") && !uses(cycle, "E"));
   assert(owner[find("INPUT_HUD_QUICK_SELECT_NEXT_WHEEL")] == cycle);
+  memcpy(nextRows,rows,sizeof rows);
+  strcpy(nextRows[find("0xf2bb78bb")],"0xf2bb78bb = E, F");
+  strcpy(nextRows[find("INPUT_CONTEXT")],"INPUT_CONTEXT = K");
+  assert(syncInteract(nextRows) && !syncInteract(nextRows));
+  assert(!strcmp(nextRows[find("0xf2bb78bb")],"0xf2bb78bb = K"));
+  assert(!strcmp(nextRows[find("INPUT_CONTEXT_SECONDARY")],"INPUT_CONTEXT_SECONDARY = F"));
   jump(trunk);
-  changeBinding(REPLACE, "L");
+  assignAndConfirm(REPLACE, "L");
+  int primaryRows=0;
+  for(int r=0;r<savedRows;r++) if(owner[r]==trunk) {
+    assert(!strcmp(strstr(rows[r]," = ")," = L"));
+    primaryRows++;
+  }
+  assert(primaryRows==13 && !uses(trunk,"E") && !uses(trunk,"F"));
+  assert(!strcmp(rows[find("INPUT_ENTER")],"INPUT_ENTER = F"));
+  assert(!strcmp(rows[find("INPUT_GAME_MENU_OPTION")],"INPUT_GAME_MENU_OPTION = F"));
   assert(uses(trunk, "L") &&
          strstr(rows[find("INPUT_OPEN_VEHICLE_TRUNK_MENU")], "= Tab"));
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   jump(owner[find("INPUT_OPEN_VEHICLE_TRUNK_MENU")]);
   assert(keyCount[sel] == 1 && uses(sel, "Tab"));
-  changeBinding(REPLACE, "J");
+  assignAndConfirm(REPLACE, "J");
   assert(strstr(rows[find("0xc294bf44")], "= J"));
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   jump(cycle);
-  changeBinding(REPLACE, "E");
+  assignAndConfirm(REPLACE, "E");
   assert(uses(equip, "R") && uses(cycle, "E"));
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   assert(uses(equip, "E") && uses(cycle, "R"));
   jump(equip);
-  changeBinding(REPLACE, "R");
+  assignAndConfirm(REPLACE, "R");
   assert(uses(equip, "R") && uses(cycle, "E"));
-  changeBinding(REPLACE, "E");
+  assignAndConfirm(REPLACE, "E");
   assert(uses(cycle, "R"));
-  changeBinding(REPLACE, "L");
+  assignAndConfirm(REPLACE, "L");
   assert(strstr(rows[find("0xca856cec")], "L if RICO_WEAPON_WHEEL_OPEN"));
   assert(strstr(rows[find("0xCA856CEC")], "R unless RICO_WEAPON_WHEEL_OPEN"));
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   strcpy(query, "PUT ON");
   filter();
   assert(sel == equip);
   jump(owner[find("INPUT_MAP")]);
   assert(uses(sel, "M") && uses(sel, "F1") && owner[find("PAD_VIEW")] != sel);
   jump(owner[find("JF_THROW")]);
-  changeBinding(REPLACE,"T");
+  assignAndConfirm(REPLACE,"T");
   assert(primary[THROWKEY]=='T' && !binds[THROWKEY][124] && primary[FIREKEY]==124);
-  changeBinding(RESET,"");
+  assignAndConfirm(RESET,"");
   assert(primary[THROWKEY]==124);
   int fire = owner[find("INPUT_ATTACK")];
   jump(fire);
-  changeBinding(REPLACE, "W");
+  assignAndConfirm(REPLACE, "W");
   assert(strstr(info, "Movement") && uses(sel, "LeftClick"));
-  changeBinding(REPLACE, "J");
+  assignAndConfirm(REPLACE, "J");
   assert(strstr(rows[find("INPUT_ATTACK")], "INPUT_ATTACK = J"));
   assert(strstr(rows[find("PAD_R2")], "= J"));
   assert(strstr(rows[find("INPUT_VEH_ATTACK")], "LeftClick"));
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   assert(!changed[sel]);
   pressAt(42, 120);
   for (char *s = "PHONE"; *s; s++)
@@ -751,7 +794,7 @@ int main() {
   assert(edit);
   panelkey('J');
   assert(strstr(rows[find("INPUT_PHONE")], "J^"));
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   int hand = owner[find("INPUT_VEH_HANDBRAKE")];
   jump(hand);
   assert(num[hand] == 2);
@@ -766,13 +809,14 @@ int main() {
   pressAt(540, y);
   assert(!keyCount[sel]);
   pressAt(509, y);
+  if(bindingWarning.groups) panelkey(13);
   assert(uses(sel, "Space") && !changed[sel]);
   jump(owner[find("INPUT_VEH_HORN")]);
   slot = 1;
-  changeBinding(REPLACE, "P");
+  assignAndConfirm(REPLACE, "P");
   assert(strstr(rows[find("INPUT_VEH_HORN")],
                 "INPUT_VEH_HORN = E, P"));
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   pressAt(410, 81);
   assert(tab == 3);
   pressAt(450, 150);
@@ -806,19 +850,19 @@ int main() {
     jump(i);
     int initialCount = keyCount[i];
     slot=0;
-    changeBinding(REPLACE,"Mouse5");
+    assignAndConfirm(REPLACE,"Mouse5");
     if(!uses(i,"Mouse5")) fprintf(stderr,"mouse binding failed %s: %s\n",names[i],info);
     assert(uses(i,"Mouse5"));
-    changeBinding(RESET,"");
+    assignAndConfirm(RESET,"");
     assert(keyCount[i]==initialCount);
     if (keyCount[i] == 1) {
       slot = 1;
-      changeBinding(REPLACE, "F12");
+      assignAndConfirm(REPLACE, "F12");
       assert(uses(i, "F12"));
     }
-    changeBinding(CLEAR, "");
+    assignAndConfirm(CLEAR, "");
     assert(keyCount[i] == 0);
-    changeBinding(RESET, "");
+    assignAndConfirm(RESET, "");
     assert(keyCount[i] == initialCount && !changed[i]);
   }
   char sharedFile[4200];
@@ -828,10 +872,10 @@ int main() {
   for (int r = 0; r < savedRows; r++) assert(!strcmp(nextRows[r], rows[r]));
   unlink(sharedFile);
   jump(owner[find("INPUT_SCRIPT_RDOWN")]);
-  changeBinding(REPLACE, "F");
+  assignAndConfirm(REPLACE, "F");
   snapshot();
   assert(binds[LIFT]['F'] && !binds[LIFT]['E']);
-  changeBinding(RESET, "");
+  assignAndConfirm(RESET, "");
   snapshot();
   exercises();
   menu = true;

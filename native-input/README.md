@@ -1,11 +1,15 @@
-# Native Input 2.6.2
+# Native Input 2.6.3
 
 ## !IMPORTANT!
 
 **Close the game and PengVIn completely before switching keybindings.** The Mods checkbox leaves the selected key file in place. Use **Native Input Setup** to switch both together. Keep your current key file and saved profiles when updating.
 
 > [!WARNING]
-> Assigning too many actions to one key or mouse button can cause missed inputs or trigger the wrong action. This is a PengVIn limitation. In **F2**, select the key to see what shares it. Give actions used on the same screen separate bindings.
+> Keep **Enter / Exit vehicle / Slim Jim** and **Drop carried item** on separate keys. Sharing a key can make you smash a window when you try to enter a vehicle with loot.
+>
+> F2 warns about this pair and about assigning five or more actions to one key or mouse button. Press **Esc** to cancel or **Enter** to assign anyway. Select a key in F2 to see what shares it.
+
+**Updating from 2.6.2** — Primary storage prompts now follow **Context action / Interact**. Dropping an extra loot bag follows **Drop carried item**. Check both in F2 if you customized those prompts. Restart the game if F2 reports pending changes.
 
 If F2 says your profile does not match after installing 2.6.0, close PengVIn and run **1 — Install** with the current setup tool. It repairs the settings format without resetting your saved slots.
 
@@ -57,16 +61,20 @@ Setup uses `~/.config/PengVIn/native-input/jf-touch.txt` so existing layouts and
 
 If the game uses different keys from F2, close PengVIn and run Setup again with **1**. Restart the game whenever F2 reports pending changes.
 
-## Phone, vehicle and menu controls
+## Gameplay, phone and menu controls
 
 These are the bundled defaults. Existing profiles may use different keys. Check **F2 → Settings → All actions** before changing a saved layout.
 
 | Action | How to use it |
 | --- | --- |
 | Switch character | Hold **Alt**, then left-click to switch. Release **Alt** to return to normal controls. |
-| Browse Gallery | Press **H** at the Gallery prompt. Use **Left/Right** to browse and hold **LMB** to zoom. |
+| Interact | Press **E** to sit, pick up jewelry or open primary storage. Specialized prompts have their own bindings. |
+| Enter a vehicle with loot | Press **F** for vehicle entry or the break-in menu. Use **R** to drop a carried item and **G** to smash a window. |
+| Control a TV | Hold **RMB** while facing the TV or use the seated menu. Hold **↑/↓** for volume or **←/→** for channels. Press **V** to enter or exit Watch mode. |
+| Aim zoom / Toggle scope | Hold **RMB** to aim and press **B** to zoom or toggle the scope, depending on the weapon. |
+| Browse Gallery | Press **H** at the Gallery prompt, including in vehicles. Use **Left/Right** to browse and hold **LMB** to zoom. |
 | Handle calls | Right-click to refuse an incoming call or end the current call. |
-| Adjust a BuckMe amount | Tap the amount arrows or use **Left/Right**. Press **Enter** to select the highlighted option. |
+| Adjust a BuckMe amount | Tap the amount arrows or hold **Left/Right** to repeat. Press **Enter** to select the highlighted option. |
 | Talk from a vehicle | Hold **RMB** on a local or your RydeMe driver. Use **R** to greet or defuse and **F** to provoke when offered. |
 | Browse tattoos | Use **Left/Right** or **A/D** to browse designs. |
 | Read character details | Scroll the mouse wheel in the **Jason & Lucia** tab. |
@@ -183,7 +191,7 @@ Linux adaptation of [jfmmm’s JF PC Native Controls](https://git.gtahub.st/jfmm
 
 ## Default bindings
 
-The bundled profile has 228 actions. Open **F2 → Settings → All actions** to see them all. Click **+** to assign an unbound action.
+The bundled profile has 227 actions. Open **F2 → Settings → All actions** to see them all. Click **+** to assign an unbound action.
 
 ### General
 
@@ -213,7 +221,7 @@ The bundled profile has 228 actions. Open **F2 → Settings → All actions** to
 | Next character (in selector) | `LeftClick` |
 | Controller View fallback | `F1` |
 | Minimap (hold for camera menu) | `Z` |
-| Context action / Interact | `E` |
+| Context action / Interact (including primary storage prompts) | `E` |
 | Buy | `E` |
 | Vault keypad / Enter digit | `R` |
 | Menu select | `Enter`, `LeftClick` |
@@ -299,7 +307,6 @@ The bundled profile has 228 actions. Open **F2 → Settings → All actions** to
 | Cinematic shot | `C` |
 | Eat / Drink / Use held item | `V` |
 | Inspect / Item prompt | `V` |
-| Open trunk / Storage and vehicle prompts | `F` |
 | Square context prompts | `F` |
 | Smash window | `G` |
 | Right trigger prompt | `LeftClick` |
@@ -334,7 +341,7 @@ The bundled profile has 228 actions. Open **F2 → Settings → All actions** to
 | Swap items in hands | `WheelUp`, `WheelDown` |
 | Cover aim | `Q` |
 | Switch firing mode | `N` |
-| Toggle scope | `B` |
+| Aim zoom / Toggle scope | `B` |
 | Next weapon | `WheelUp` |
 | Previous weapon | `WheelDown` |
 | Holster weapon | `Tab` |

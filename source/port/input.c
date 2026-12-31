@@ -106,9 +106,33 @@ static void filterPoll(bool camera, int wheel, long now, bool (*send)(unsigned,u
 // into an Accept tap when the button is released.
 #define PHOTO_ZOOM_ID 0x53296b75u
 static unsigned promptAction(unsigned picture, bool pair, bool interaction);
+// The H shortcut opens an image viewer with Back but no Zoom action.
+// Only recognize that layout after a successful Gallery request.
+static atomic_long galleryDeadline;
+static atomic_bool galleryDirect;
+static void galleryRequest(long now) {
+  galleryDeadline=now+3000;
+}
+static void galleryViewTick(long now,bool ready) {
+  if(!ready || menu || hostMap || onMap() || !(phone || phoneContext)) {
+    galleryDirect=false;
+    if(!ready || menu || hostMap || onMap() || now>=galleryDeadline) galleryDeadline=0;
+    return;
+  }
+  if(!galleryDirect && !galleryDeadline) return;
+  if(promptAction(101,false,false)==0x43dbf61f) {
+    galleryDeadline=0;
+    galleryDirect=false;
+  } else if(galleryDeadline && now>=galleryDeadline) galleryDeadline=0;
+  else if(galleryDeadline && promptAction(103,false,false)==0x308588e6) {
+    galleryDirect=true;
+    galleryDeadline=0;
+    diag("gallery direct viewer active (Back without Select)\n");
+  }
+}
 static bool photoViewer(void) {
   return (phone || phoneContext) && !menu && !hostMap && !onMap() &&
-         promptAction(109,false,false)==PHOTO_ZOOM_ID;
+         (galleryDirect || promptAction(109,false,false)==PHOTO_ZOOM_ID);
 }
 enum { PHOTO_ZOOM=1, PHOTO_PREV=2, PHOTO_NEXT=4 };
 static atomic_uchar photoKeys[256];
@@ -126,6 +150,7 @@ static bool photoKey(unsigned k,bool down) {
   bit=binds[GALLERYZOOM][k]?PHOTO_ZOOM:binds[PHONELEFT][k]?PHOTO_PREV:
       binds[PHONERIGHT][k]?PHOTO_NEXT:0;
   if(!bit || !photoViewer()) return false;
+  if(bit==PHOTO_ZOOM && promptAction(109,false,false)!=PHOTO_ZOOM_ID) return false;
   photoKeys[k]=bit;
   atomic_fetch_or(&photoHeld,bit);
   atomic_fetch_or(&photoEdges,bit);
@@ -136,6 +161,7 @@ static void photoTick(long now,bool ready,bool (*send)(unsigned,unsigned,float))
   static unsigned pad;
   static long until;
   static bool zoom;
+  galleryViewTick(now,ready);
   unsigned edge=atomic_exchange(&photoEdges,0);
   if(!edge && !photoHeld && !pad && !zoom) return;
   bool viewer=ready && photoViewer();
@@ -169,7 +195,23 @@ static bool phoneForm(void) {
   return accept && back && promptAction(accept,false,false)==0x43dbf61f &&
          promptAction(back,false,false)==0x308588e6;
 }
+// Use the existing phone tap queue. Never repeat Select or Back.
+static atomic_uint adjustOwner;
+static atomic_long adjustDue;
+static void adjustRepeat(long now) {
+  unsigned k=adjustOwner;
+  if(!k) return;
+  if(!phoneHeld[k] || !phoneForm() || galleryDirect || cameraView(mapContext)) {
+    adjustOwner=0;
+    return;
+  }
+  if(now<adjustDue || click || held || gap>0) return;
+  click=binds[PHONERIGHT][k]?39:37;
+  adjustDue=now+105;
+}
 static bool phoneKey(unsigned k, bool down) {
+  if((!down && adjustOwner==k) || (down && (binds[PHONEBACK][k] || binds[PHONEACCEPT][k])))
+    adjustOwner=0;
   unsigned button = phoneHeld[k];
   if (button) {
     if (!down) {
@@ -209,6 +251,11 @@ static bool phoneKey(unsigned k, bool down) {
     // Let the selectable phone form use the same pad queue as a gesture.
     if ((button==0x3001 || button==0x3003 || button==0x3006) && phoneForm()) {
       click=button==0x3001 ? 39 : button==0x3003 ? 37 : 13;
+      if(button==0x3001 || button==0x3003) {
+        phoneHeld[k]=1;
+        adjustDue=milliseconds()+300;
+        adjustOwner=k;
+      }
       diag("phone form key=%u pad=%u\n",k,button);
     }
     phoneHeld[k] = 1;
@@ -302,7 +349,76 @@ static void releaseBike(void) {
     if (k) api.input_ext.inject_key(api.input_ext.ctx,k,false);
   }
 }
+// TV and Watch expose GAMEOK, GAMEUP and MAPINPUT without vehicle or
+// gameplay actions. Keep the native menu arrows instead of injecting WAS.
+static bool tvMenu(unsigned ctx) {
+  return ctx == ((1u << GAMEOK) | (1u << GAMEUP) | (1u << MAPINPUT));
+}
+static bool seatedPhonePrompt(void) {
+  const unsigned script=0x76a273f9;
+  return mapContext==0x13ca01f9 && !menu && !phone && !phoneContext &&
+         promptAction(116,false,false)==script && promptAction(100,false,false)==script &&
+         promptAction(127,false,false)==script && promptAction(143,false,false)!=script;
+}
+static bool tvControls(unsigned ctx) {
+  if (tvMenu(ctx)) return true;
+  const unsigned script=0x76a273f9;
+  return ctx==0x13ca01f9 && promptAction(143,false,false)==script &&
+         (promptAction(127,false,false)==script ||
+          promptAction(bindingCap(primary[INTERACTKEY]),false,false)==script) &&
+         (tvTrigger || promptAction(103,false,false)==script);
+}
+// Use the original repeat path except for on-foot Down, where the
+// physical arrow also invokes Stand. Pulse only its volume action.
+static atomic_bool tvDownHeld,tvDownEdge;
+static long tvRepeatAt;
+static bool tvPulse(long now,bool edge,bool held) {
+  if(edge || (held && now>=tvRepeatAt)) {
+    tvRepeatAt=now+(edge?300:105);
+    return true;
+  }
+  return false;
+}
+static bool tvPad;
+static void tvTick(bool ready,bool (*send)(unsigned,unsigned,float)) {
+  bool active=ready && !menu && !phone && !phoneContext && !hostMap;
+  seatedPhoneIcon=active && seatedPhonePrompt();
+  bool edge=atomic_exchange(&tvDownEdge,false);
+  if(active && (edge || tvDownHeld) && !tvMenu(mapContext) && tvControls(mapContext) &&
+      tvPulse(milliseconds(),edge,tvDownHeld)) {
+    bool sent=control("INPUT_GAME_MENU_DOWN",1.f);
+    diag("tv down pulse sent=%d ctx=%x\n",sent,(unsigned)mapContext);
+  }
+  // Entering Watch changes context while the physical trigger is held.
+  if(!active || (mapContext!=0x13ca01f9 && !tvMenu(mapContext))) tvTrigger=false;
+  bool want=tvTrigger;
+  if(want!=tvPad) {
+    if(!send(0x3009,3,want?1.f:0.f)) {
+      if(want) tvTrigger=false;
+      diag("script RMB trigger dispatch failed held=%d\n",want);
+      return;
+    }
+    tvPad=want;
+    diag("script RMB trigger held=%d\n",want);
+  }
+}
+static bool tvMouse(unsigned before,unsigned b) {
+  if(tvTrigger) {
+    if(!(b&2)) tvTrigger=false;
+    return !((before^b)&~2u);
+  }
+  // The prompt can change to Interact while the trigger is still held.
+  if((b&2) && !(before&2) && !menu && !phone && !phoneContext && !hostMap &&
+      !bottleHand && !propAimHeld && mapContext==0x13ca01f9 &&
+      promptAction(110,false,false)==0x76a273f9) {
+    diag("script RMB prompt captured ctx=%x\n",(unsigned)mapContext);
+    tvTrigger=true;
+    return true;
+  }
+  return false;
+}
 static bool shopMenu(unsigned ctx) {
+  if (tvMenu(ctx)) return false;
   return (ctx & (1u << GAMEOK)) && (ctx & (1u << GAMEUP)) &&
          !(ctx & ((1u << PLAY)|(1u << FRONTOK)|(1u << MAPMOVE)|(1u << MAPOK)|(1u << PHONEOPEN)));
 }
@@ -389,7 +505,60 @@ static void rideTick(bool ready,bool (*send)(unsigned,unsigned,float)) {
   if(ok || !ready) ridePad=want;
   diag("rydeme driver trigger=%d sent=%d ctx=%x\n",want,ok,(unsigned)mapContext);
 }
+// Gallery can be rendered as a D-pad Up script row with H as its
+// live keyboard picture. Keep physical H available outside that prompt.
+static atomic_bool galleryPadPending;
+static bool galleryPadHeld;
+static bool galleryPadPrompt(void) {
+  return !npcHeld && !tvTrigger && !phoneContext && !phone &&
+         promptAction(4,false,false)==0x76a273f9;
+}
+static void galleryPadTick(bool ready,bool (*send)(unsigned,unsigned,float)) {
+  bool press=atomic_exchange(&galleryPadPending,false);
+  bool active=ready && !menu && !phone && !phoneContext && !hostMap &&
+              !gymActive && !hot && (mapGameplay(mapContext) || (mapContext & (1u << VEHACCEL)));
+  // Vehicle Gallery uses raw D-pad Up, which the host labels with a
+  // shared vehicle binding. Only replace the picture while that row is live.
+  bool vehicleGallery=active && (mapContext & (1u<<VEHACCEL)) &&
+                      !onMap() && !npcStart && !rideKey && galleryPadPrompt();
+  unsigned art=vehicleGallery ? bindingCap(primary[GALLERYKEY]) : 0;
+  if(atomic_exchange(&vehicleGalleryCap,art)!=art)
+    diag("vehicle gallery icon cap=%u ctx=%x\n",art,(unsigned)mapContext);
+  bool want=active && (press || (galleryPadHeld && hornDown(GALLERYKEY) && galleryPadPrompt()));
+  if(want!=galleryPadHeld) {
+    bool ok=send(0x3000,want?7:11,want?1.f:0.f);
+    if(ok && want) galleryRequest(milliseconds());
+    if(ok) galleryPadHeld=want;
+    diag("gallery D-pad up held=%d sent=%d\n",want,ok);
+  }
+}
+// The extra bag exposes Drop on Square. Keep the vehicle key off
+// that shared pad route and drive only Enter until release or menu entry.
+static atomic_uint bagDoorHeld;
+static atomic_bool bagDoorTap;
+static bool bagDoorContext(void) {
+  unsigned cap=bindingCap(primary[BAGDROPKEY]);
+  return cap && mapContext==0x13ca01f9 && !menu && !phone && !phoneContext &&
+         !hostMap && !onMap() && !hot && !gymActive &&
+         promptAction(cap,false,false)==0xa9f2f468 &&
+         promptAction(bindingCap(primary[CARDOORKEY]),false,false)==0;
+}
+static void bagDoorTick(bool ready) {
+  bool tap=atomic_exchange(&bagDoorTap,false);
+  if(!ready || (!tap && !bagDoorHeld) || !bagDoorContext()) return;
+  bool ok=control("INPUT_ENTER",1.f);
+  if(tap) diag("bag vehicle enter isolated sent=%d\n",ok);
+}
 static bool gameplayKey(unsigned k, bool down, unsigned repeat) {
+  if(k && bagDoorHeld==k) {
+    if(!down) bagDoorHeld=0;
+    return true;
+  }
+  if(down && !repeat && binds[CARDOORKEY][k] && !binds[BAGDROPKEY][k] && bagDoorContext()) {
+    bagDoorHeld=k;
+    bagDoorTap=true;
+    return true;
+  }
   if (bikeRelay[k]) {
     if (!down) {
       int target=atomic_exchange(&bikeRelay[k],0);
@@ -400,6 +569,18 @@ static bool gameplayKey(unsigned k, bool down, unsigned repeat) {
   if (cameraView(mapContext) && (binds[FILTERNEXT][k] || binds[FILTERPREV][k])) {
     if (down && !repeat) filterPoll(true,binds[FILTERNEXT][k]?1:-1,milliseconds(),pairedEvent);
     return true;
+  }
+  if(k>=37 && k<=40) {
+    if(k==40 && tvDownHeld) {
+      if(!down) tvDownHeld=false;
+      return true;
+    }
+    if(down && !shortcutHeld[k] && !shopRelay[k] && !menu && !phone &&
+       !phoneContext && !hostMap && tvControls(mapContext)) {
+      if(k!=40 || tvMenu(mapContext)) return false;
+      if(!repeat) tvDownHeld=tvDownEdge=true;
+      return true;
+    }
   }
   if (arrowRelay(k, down)) return true;
   if (!down && itemHeld == (int)k) itemHeld = 0;
@@ -440,7 +621,15 @@ static bool gameplayKey(unsigned k, bool down, unsigned repeat) {
   if (binds[GALLERYKEY][k] && (foot || driving)) {
     bool visible=false;
     unsigned id=readPrompt(bindingCap('H'),false,false,&visible);
-    diag("gallery key=%u visible=%d id=%x ctx=%x\n",k,visible,id,ctx);
+    bool pad=!visible && galleryPadPrompt();
+    long seen=galleryIconAt;
+    bool live=seen && milliseconds()-seen<120;
+    diag("gallery key=%u visible=%d id=%x pad=%d live=%d ctx=%x\n",k,visible,id,pad,live,ctx);
+    if(pad) {
+      galleryPadPending=shortcutHeld[k]=true;
+      return true;
+    }
+    if(!visible && live) visible=true;
     if (visible) {
       galleryPending = shortcutHeld[k] = true;
       return true;
@@ -559,6 +748,17 @@ static bool dispatchKey(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
     if (!down) suppressedKey[k]=false;
     return true;
   }
+  // The trunk menu displays Option and held Exit together. The pad
+  // Square fallback otherwise activates Option even with a separate key.
+  if (down && !repeat && !mods && mapContext==0xa0820 && !menu && !phone &&
+      !phoneContext && !hostMap && !onMap() && binds[SQUAREHOME][k] &&
+      !binds[MENUOPTIONKEY][k] && primary[MENUOPTIONKEY] &&
+      promptAction(bindingCap(primary[MENUOPTIONKEY]),false,false)==0xfbd7b3e6 &&
+      promptAction(bindingCap(27),false,false)==0x9304938d) {
+    suppressedKey[k]=true;
+    diag("trunk suppressed Square fallback vk=%u option=%d\n",k,primary[MENUOPTIONKEY]);
+    return true;
+  }
   bool gameplay = !menu && !phone && !phoneContext && !onMap() && !hostMap &&
       !hot && !gymActive && !radioActive(milliseconds()) &&
       ((mapContext & (1u<<VEHACCEL)) || (playing && (mapContext & (1u<<PHONE_AVAILABLE))));
@@ -627,7 +827,10 @@ static bool dispatchKey(uintptr_t u, uint8_t k, bool down, uint16_t repeat,
     return false;
   if (down && !repeat) {
     pthread_mutex_lock(&lock);
-    if ((panelKey && !edit) || (k == 27 && !edit && !searching)) {
+    if(menu && bindingWarning.groups) {
+      if(panelKey) answerWarning(false);
+      else panelkey(k);
+    } else if ((panelKey && !edit) || (k == 27 && !edit && !searching)) {
       confirmAction = -1;
       menu = !menu;
       diag("editor open=%d restart_needed=%d\n", menu, restartNeeded());
@@ -815,10 +1018,11 @@ static void contextualTick(void) {
   if (gallery || hornDown(GALLERYKEY)) {
     bool visible=false;
     unsigned id=readPrompt(bindingCap('H'),false,false,&visible);
+    if (gallery && !visible && galleryIconAt && milliseconds()-galleryIconAt<120) visible=true;
     if (visible && (!id || id==0x76a273f9)) id=action_id("INPUT_GAME_MENU_EXTRA_OPTION");
     if (id) {
       if (gallery) diag("gallery prompt action=%x ctx=%x\n",id,ctx);
-      controlId(id,1.f);
+      if(controlId(id,1.f) && gallery) galleryRequest(milliseconds());
     }
   }
 }
@@ -1115,10 +1319,19 @@ static void detailsRelease(long now,bool (*send)(unsigned,unsigned,float)) {
   if(end && (!now || now>=end || mapContext!=0x201d8) &&
      atomic_compare_exchange_strong(&detailsEnd,&end,0)) send(0x3013,3,0);
 }
+static bool tvWheel(unsigned b,int wheel) {
+  return wheel && b == previous && tvControls(mapContext) && !menu && !phone &&
+      !phoneContext && !hostMap && !onMap();
+}
 static bool mouseRoute(uintptr_t u,uint8_t b,int dx,int dy,int wheel) {
   if (pickerPid)
     return true;
   contextPoll(b, wheel);
+  // The profile assigns wheel ticks to both vertical and horizontal menu actions.
+  if (tvWheel(b,wheel)) {
+    diag("tv wheel suppressed delta=%d ctx=%x\n",wheel,(unsigned)mapContext);
+    return true;
+  }
   if(wheel && b==previous && detailsScroll(mapContext,wheel>0?129:130,milliseconds(),pairedEvent)) return true;
   mapPointerOwner(mapMouseMode() && api.input.window_focused &&
                   api.input.window_focused());
@@ -1135,7 +1348,7 @@ static bool mouseRoute(uintptr_t u,uint8_t b,int dx,int dy,int wheel) {
     unsigned w=wheel>0?129:130;
     if(panelEdge(w,true)) {panelEdge(w,false);switching=true;}
   }
-  if(switching) return true;
+  if(tvMouse(before,b) || switching) return true;
   bool ride=false;
   for(unsigned j=0;j<5;j++) {
     unsigned bit=1u<<j;
@@ -1374,11 +1587,21 @@ static bool mouseRoute(uintptr_t u,uint8_t b,int dx,int dy,int wheel) {
     mx = 0;
   return steering;
 }
+static bool vehicleFocusHeld(unsigned b) {
+  // PengVIn consumes individual polls. A held Focus button leaking through
+  // after its captured edge can trigger the profile's native toggle again.
+  if ((mapContext & (1u<<VEHACCEL)))
+    for (unsigned j=0;j<5;j++)
+      if ((b & (1u<<j)) && mouseCaptured[124+j] && shortcutHeld[124+j] &&
+          binds[FOCUSKEY][124+j]) return true;
+  return false;
+}
 static bool mouse(uintptr_t u,uint8_t b,int dx,int dy,int wheel) {
 #ifdef NI_DEBUG
   unsigned changed=previous^b;
 #endif
   bool captured=mouseRoute(u,b,dx,dy,wheel);
+  captured |= vehicleFocusHeld(b);
 #ifdef NI_DEBUG
   for(unsigned j=0;j<5;j++) if(changed&(1u<<j)) traceEdge(124+j,(b&(1u<<j))!=0,captured);
   if(wheel) traceEdge(wheel>0?129:130,true,captured);
@@ -1399,9 +1622,26 @@ static void change(int *old, int next) {
 // accepting the next press, even if the key was tapped between ticks.
 typedef bool (*FocusSend)(unsigned,unsigned,float);
 static long focusUntil;
+// Focus needs RS, which also operates aim zoom and scopes on foot.
+// Disable only those actions each frame until the simulated click ends.
+static unsigned focusGuard(void) {
+  // In a vehicle LS also sounds the horn. Preserve a real horn press.
+  if (mapContext & (1u<<VEHACCEL)) {
+    if (hornDown(HORNKEY)) return 0;
+    uint64_t horn[]={0,action_id("INPUT_VEH_HORN"),1},result[4]={};
+    return hornCall(0xF863094301664992ULL,horn,3,result) ? 4 : 0;
+  }
+  if (scopeHeld) return 0;
+  uint64_t args[]={0,action_id("INPUT_ACCURATE_AIM"),1},out[4]={};
+  unsigned mask=hornCall(0xF863094301664992ULL,args,3,out);
+  args[1]=action_id("INPUT_TOGGLE_WEAPON_SCOPE");
+  if (hornCall(0xF863094301664992ULL,args,3,out)) mask|=2;
+  return mask;
+}
 static void focusTick(long now, bool cancel, FocusSend send) {
   if (cancel) focusPending=false;
   if (focusUntil) {
+    if (!cancel) focusGuard();
     if (cancel || now>=focusUntil) {
       if (!scopeHeld) send(0x300d,11,0);
       send(0x300a,11,0);
@@ -1410,11 +1650,13 @@ static void focusTick(long now, bool cancel, FocusSend send) {
     return;
   }
   if (cancel || !atomic_exchange(&focusPending,false)) return;
+  unsigned guard=focusGuard();
+  (void)guard;
   bool left=send(0x300a,7,1);
   bool right=left && (scopeHeld || send(0x300d,7,1));
   if (right) focusUntil=now+65;
   else if (left) send(0x300a,11,0);
-  diag("focus chord left=%d right=%d ctx=%x\n",left,right,(unsigned)mapContext);
+  diag("focus chord left=%d right=%d ctx=%x guard=%u scopeHeld=%d\n",left,right,(unsigned)mapContext,guard,(int)scopeHeld);
 }
 static void releaseTouch(void) {
   if (held) pairedEvent(held,11,0);
@@ -1438,6 +1680,11 @@ static void reset(void) {
   propAimTick(false,0,pairedEvent);
   throwTick(false,0,0,pairedEvent);
   detailsRelease(0,pairedEvent);
+  tvDownHeld=tvDownEdge=false;
+  adjustOwner=bagDoorHeld=0; bagDoorTap=false;
+  galleryPadTick(false,pairedEvent);
+  galleryIconAt=0;
+  tvTick(false,pairedEvent);
   panelTick(0,false,pairedEvent);
   photoTick(0,false,pairedEvent);
   for(int i=0;i<256;i++) photoKeys[i]=0;
@@ -1526,6 +1773,9 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
   bool allowThrow = ready && throwAllowed();
   throwTick(allowThrow,statusTime,dt,pairedEvent);
   if (!allowThrow) propAimTick(false,statusTime,pairedEvent);
+  bagDoorTick(ready);
+  galleryPadTick(ready,pairedEvent);
+  tvTick(ready,pairedEvent);
   panelTick(statusTime,ready,pairedEvent);
   photoTick(statusTime,ready,pairedEvent);
   promptPads(statusTime,ready,pairedEvent);
@@ -1628,6 +1878,7 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
                 : dir > 0 ? firstBind(RIGHTKEY)
                           : 0);
   if (!nav) {
+    adjustOwner=0;
     releaseTouch();
     left = gap = 0;
     return;
@@ -1642,6 +1893,7 @@ static void tick(uintptr_t u, uint32_t frame, double dt, bool ready) {
   }
   if ((gap -= dt) > 0)
     return;
+  adjustRepeat(now);
   int k = atomic_exchange(&click, 0);
   int x = mx, y = my;
   if (!k && (abs(x) >= step || abs(y) >= step)) {
@@ -1676,12 +1928,11 @@ bool pengvin_mod_entry(const pengvin_host_api_t *host,
   loadprofile();
   snapshot();
 #ifdef NI_DEBUG
-  static const char build[]="Native Input 2.6.2 Test Build 15 / Input Audit";
+  static const char build[]="Native Input 2.6.3 Test Build 20 R2 / Input Audit";
 #else
-  static const char build[]="Native Input 2.6.2";
+  static const char build[]="Native Input 2.6.3";
 #endif
   diag("build=%s\n",build);
-  api.toast(api.ctx,(pengvin_utf8_t){(const uint8_t *)build,sizeof build-1},6000);
   diag("profile=%s rows=%d actions=%d safe=%d mismatch=%d\n",
        !savedRows ? "missing" : strstr(path, "/keys.txt") ? "legacy" : "native",
        savedRows, count, safe, profileMismatch());

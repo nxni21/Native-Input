@@ -108,7 +108,7 @@ static void pollPicker(void) {
     else if (pickerImport) {
       if (!shareBindings(file, true))
         strcpy(info, "Choose a complete jf-touch.txt or 2.0 export.");
-      else if (validBindings(nextRows)) {
+      else if (validBindings(nextRows,false)) {
         char backup[4130];
         snprintf(backup, sizeof backup, "%s.before-import", path);
         if (!writeProfile(backup, rows))

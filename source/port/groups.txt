@@ -1,6 +1,6 @@
 1|Pause|PAD_OPTIONS
 1|First / Third person|SWITCH_CAMERA
-1|Context action / Interact|CONTEXT LOOT LOOT2 CONTEXT_Y INTERACT_LOCKON_Y
+1|Context action / Interact|CONTEXT LOOT LOOT2 CONTEXT_Y INTERACT_LOCKON_Y 0xf2bb78bb 0x55b98c7d 0x23a58864 0xf4d1b1f8 0x47496305 0xc231bb0f 0x1fea780a 0x3f6367b0
 1|Vault keypad / Enter digit|MINIGAME_ACTION
 1|Focus|FOCUS_CAM FOCUS_CAM_HOLD
 1|Lock onto a person|INTERACT_LOCKON
@@ -31,7 +31,7 @@
 2|Crouch|DUCK
 2|Look behind|LOOK_BEHIND
 2|Pick up / Carry|PICKUP_CARRIABLE PICKUP_CARRIABLE2 PICKUP
-2|Drop carried item|DROP
+2|Drop carried item|DROP 0xa9f2f468
 2|Greet / Defuse|INTERACT_POS INTERACT_LOCKON_POS EMOTE_GREET
 2|Threaten / Provoke|INTERACT_NEG INTERACT_LOCKON_NEG
 2|Rob|INTERACT_LOCKON_ROB
@@ -46,7 +46,7 @@
 3|Grab|MELEE_GRAPPLE MELEE_GRAPPLE_HOLD_ON MELEE_GRAPPLE_AUTO_GRAB
 3|Release grab|MELEE_GRAPPLE_RELEASE
 3|Switch firing mode|SWITCH_FIRING_MODE
-3|Toggle scope|TOGGLE_WEAPON_SCOPE
+3|Aim zoom / Toggle scope|TOGGLE_WEAPON_SCOPE
 3|Scope zoom in|SNIPER_ZOOM_IN_ONLY SNIPER_ZOOM_IN_SECONDARY
 3|Scope zoom out|SNIPER_ZOOM_OUT_ONLY SNIPER_ZOOM_OUT_SECONDARY
 3|Next weapon|NEXT_WEAPON SELECT_NEXT_WEAPON
@@ -152,8 +152,7 @@
 -1|Confirm prompt|0x085e9ac1
 -2|Cinematic shot|CINEMATIC_CAM_CHANGE_SHOT
 -2|Camera / Item prompt|0x7e29e406 0x465e9946
--2|Triangle context prompts|0x55b98c7d 0x23a58864 0xf2bb78bb 0xf4d1b1f8 0x47496305 0xc231bb0f 0x1fea780a 0x3f6367b0
--2|Square context prompts|0x0dfbe25b 0x6c1d0dca 0xfedbb790 0x71d60860 0x28ca46bf 0x9fb6cb2d 0xab8c1145 0xa9f2f468 0x7b247722
+-2|Square context prompts|0x0dfbe25b 0x6c1d0dca 0xfedbb790 0x71d60860 0x28ca46bf 0x9fb6cb2d 0xab8c1145 0x7b247722
 -2|Right trigger prompt|0x0d1cac3e
 -3|Weapon slot shortcuts|0xc294bf44 0x16b3b441
 4|Hook / unhook trailer|VEH_TOGGLE_HOOK_ATTACH 0x5d1bfa76
@@ -177,7 +176,6 @@
 3|Grab / Release|MELEE_GRAPPLE_RELEASE MELEE_GRAPPLE MELEE_GRAPPLE_HOLD_ON MELEE_GRAPPLE_AUTO_GRAB
 4|Cycle headlights|VEH_HEADLIGHT_NEXT
 3|Weapon wheel / Loadout (hold)|OPEN_VEHICLE_TRUNK_MENU OPEN_WHEEL_MENU 0xc294bf44 PAD_L1
-2|Open trunk / Storage and vehicle prompts|0x55b98c7d 0x23a58864 0xf2bb78bb 0xf4d1b1f8 0x47496305 0xc231bb0f 0x1fea780a 0x3f6367b0
 3|Switch weapons / items|SELECT_NEXT_WHEEL HUD_QUICK_SELECT_NEXT_WHEEL
 3|Equip hat, glasses, mask / Use item|0xca856cec
 1|House radio on / off|0xCA856CEC

@@ -1,11 +1,16 @@
 // RICO's live icon requests are made every frame by RicoLive.tick.
 // Keep its wrapper alive so the stock picture returns when hotwiring ends.
 // Only the child class changes. Never edit the game's strings or icon files.
+static atomic_long galleryIconAt;
+static atomic_uint vehicleGalleryCap;
 static bool gymPicture(const char *s, size_t n) {
   const char suffix[] = "input_icons::Main_Button_";
   if (!workoutScreen || weightMode || gymMode != 0 || !treadmillEnabled || menu || phone || n < sizeof suffix + 8 || memcmp(s, "rico:", 5) ||
       memcmp(s + n - 4 - (sizeof suffix - 1), suffix, sizeof suffix - 1))
     return false;
+  // Door PIN entry briefly shows a button also used by the gym.
+  // Wait for actual dial evidence in this shared minigame context.
+  if (pinCandidate && !cardioCap && !recentDial()) return false;
   unsigned id = 0;
   for (size_t i = n - 4; i < n; i++) {
     if (s[i] < '0' || s[i] > '9')
@@ -42,6 +47,7 @@ typedef uintptr_t(__attribute__((ms_abi)) * Definition)(uintptr_t, uintptr_t,
                                                         uintptr_t, uintptr_t);
 static uintptr_t originalDefinition;
 static atomic_uint panelSource, panelCap;
+static atomic_bool seatedPhoneIcon, tvTrigger;
 static atomic_uint localsCap, doorCap, interactionSource=109;
 // The live RT wrapper, the assigned key wrapper and its cached drawing
 // all resolve to the same click artwork. Only rewrite during a live prompt.
@@ -77,7 +83,11 @@ ringDefinition(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e,
   bool lifting = gymMode == 0 && !menu && !phone && (gymActive || workoutScreen);
   unsigned cap = panelCap ? 0 : doorCap;
   unsigned local = localsCap;
-  if ((hot || cardio || lifting || cap || local || panelCap) && arg) {
+  bool seatedCandidate=seatedPhoneIcon && !menu && !phone && !local;
+  // The standing TV builds its icons on the trigger edge, before the
+  // Watch/Turn Off prompt list is available. Leave the phone binding alone.
+  bool tvCandidate=tvTrigger && !menu && !phone && !hot && !cardio && !lifting;
+  if (arg && (!menu || hot || cardio || lifting || cap || local || panelCap || seatedCandidate || tvCandidate)) {
     IconValue value;
     IconString node;
     char name[256];
@@ -86,6 +96,9 @@ ringDefinition(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e,
         node.length >= 30 && node.length < sizeof name &&
         read_title(node.text, (uint8_t *)name, node.length)) {
       name[node.length] = 0;
+      if (!menu && !phone && !strncmp(name,"rico:",5) &&
+          strstr(name,"input_icons::Main_Button_1129") && !strcmp(name+node.length-4,"1129"))
+        galleryIconAt=milliseconds();
       bool wasd = hot && ringPicture(name, node.length);
       bool dial = !wasd && gymPicture(name, node.length);
       // Live trigger requests start RICO's typing test. Resolve the cap
@@ -98,6 +111,10 @@ ringDefinition(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e,
           (gymActive || equipment());
       bool door = cap && !hot && !cardio && !lifting && !menu && !phone &&
                   doorPicture(name,node.length);
+      if (seatedCandidate && (!strcmp(name,"rico:input_icons::Main_Button_1116") ||
+          !strcmp(name,"rico:input_icons::Main_Button_816"))) {
+        local=120; // WheelUp for the seated Phone prompt only.
+      }
       bool locals = local && !hot && !cardio && !lifting && !menu && !phone &&
                     !strncmp(name,"rico:",5) &&
                     (strstr(name,"input_icons::Main_Button_1116") ||
@@ -107,13 +124,37 @@ ringDefinition(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e,
       bool selector=target && source && !menu && !phone && !hot && !cardio &&
           sscanf(name,"rico:input_icons::Main_Button_%u",&icon)==1 &&
           (icon==1000+source || icon==700+source);
-      if (!wasd && !dial && !weight && !door && !locals && !selector)
+      // The live child may still be the title's D-pad Up (picture 4)
+      // before RICO resolves it to the first active keyboard binding.
+      unsigned galleryCap=vehicleGalleryCap;
+      bool galleryCandidate=galleryCap && !menu && !phone && !hot && !lifting &&
+                            !cardio && !tvCandidate && !local && !panelCap;
+      const char *tvClass=(tvCandidate || galleryCandidate) && !strncmp(name,"rico:",5)
+          ? strstr(name+5,"input_icons::Main_Button_") : NULL;
+      bool volumeUp=false, galleryUp=false;
+      if(tvClass && (tvClass==name+5 || tvClass[-1]=='.')) {
+        const char *number=strrchr(tvClass,'_')+1;
+        galleryUp=galleryCandidate && !strcmp(number,"1004");
+        volumeUp=tvCandidate && (!strcmp(number,"1004") || !strcmp(number,"1120") || !strcmp(number,"820"));
+#if defined(NI_DEBUG) && defined(NI_ICON_LOG)
+        static atomic_bool logged[1200];
+        unsigned picture=0;
+        if(sscanf(number,"%u",&picture)==1 && picture<1200 &&
+           !atomic_exchange(&logged[picture],true))
+          diag("icon request=%s volume_up=%d vehicle_gallery=%d\n",name,volumeUp,galleryUp);
+#endif
+      }
+      if (!wasd && !dial && !weight && !door && !locals && !selector && !volumeUp && !galleryUp)
         return next(a,b,c,d,e,arg);
       // RICO's 1000+ wrappers use rico:package::class. Its static art
       // (700 + 100 + token index) uses the ordinary dotted class name.
       char *split = strstr(name + 5, "::");
       if (!split) return next(a,b,c,d,e,arg);
-      if (selector) {
+      if (galleryUp) {
+        snprintf(strrchr(name,'_')+1,4,"%u",700+galleryCap);
+      } else if (volumeUp) {
+        memcpy(strrchr(name,'_')+1,"816",4); // ArrowUp
+      } else if (selector) {
         snprintf(strrchr(name,'_')+1,4,"%u",700+target);
       } else if (locals) {
         snprintf(strrchr(name,'_')+1,4,"%u",700+local);

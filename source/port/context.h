@@ -365,6 +365,7 @@ static void pollOnce(unsigned buttons, int wheel) {
     ctx = 0;
   if (!focused || menu || phone)
     footStart = settingsStart = 0;
+  pinCandidate = ctx==(BIT(MAPINPUT)|BIT(MINI_ACTION)|BIT(MINI_QUIT));
   workoutScreen = (ctx & BIT(MINI_QUIT)) && !(ctx & (BIT(PLAY) | BIT(VEHACCEL) | BIT(MAPMOVE) | BIT(GAMEOK) | BIT(HOTX)));
   carMenu = !!(ctx & (BIT(VEHACCEL) | BIT(RADIOAXIS)));
   if ((ctx ^ mapContext) & (BIT(PLAY)|BIT(MAPMOVE)|BIT(MAPOK)|BIT(MAPINPUT)|BIT(BIKEBRAKE)))

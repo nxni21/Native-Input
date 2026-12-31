@@ -14,6 +14,8 @@ static bool cardio, movingIcon, weightMode, treadmillEnabled;
 static long dialSeen;
 static bool meterVisible(void) { return cardio; }
 static unsigned cardioCap;
+static bool pinCandidate;
+static bool recentDial(void) { return false; }
 #include "ring_prompt.h"
 static bool readmem(uintptr_t a, uint8_t *p, size_t n) {
   memcpy(p, (void *)a, n);

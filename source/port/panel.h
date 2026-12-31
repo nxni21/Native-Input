@@ -128,7 +128,7 @@ static void filter(void) {
     bool yes = contains(names[i], query);
     if (!strncmp(names[i], "Equip hat", 9))
       yes |= contains("put on headwear clothing accessories items", query);
-    if (!strncmp(names[i], "Open trunk", 10))
+    if (!strcmp(names[i], "Context action / Interact"))
       yes |= contains("boot storage open car trunk", query);
     if (!yes && *query)
       for (int r = 0; r < savedRows; r++)
@@ -154,6 +154,37 @@ static void filter(void) {
   sel = size ? list[0] : 0;
   slot = 0;
   inspect(keys[sel][0]);
+}
+// INPUT_CONTEXT owns the primary prompt family. Older slots and imports
+// can carry stale secondary keys on individual rows. Leave other groups alone.
+static bool syncFamily(char data[][512],const char *id,const char *name,int sectionId) {
+  const char *master=NULL;
+  for(int r=0;r<savedRows;r++) if(isid(data[r],id)) {
+    if(master) return false; // Do not flatten a multi-line conditional profile.
+    master=data[r];
+  }
+  if(!master) return false;
+  const char *rhs=strstr(body(master)," = ");
+  const char *prefix=master[0]=='#' ? "# JF off " : "";
+  bool changedAny=false;
+  for(int j=0;j<LEN(catalog);j++) {
+    const struct definition *d=catalog+j;
+    if(d->section!=sectionId || d->extra || strcmp(d->name,name) ||
+       !strcmp(d->id,id)) continue;
+    for(int r=0;r<savedRows;r++) if(isid(data[r],d->id)) {
+      char line[512];
+      int n=snprintf(line,sizeof line,"%s%s%s",prefix,d->id,rhs);
+      if(n>0 && n<(int)sizeof line && strcmp(data[r],line)) {
+        strcpy(data[r],line);
+        changedAny=true;
+      }
+    }
+  }
+  return changedAny;
+}
+static bool syncInteract(char data[][512]) {
+  bool changed=syncFamily(data,"INPUT_CONTEXT","Context action / Interact",1);
+  return syncFamily(data,"INPUT_DROP","Drop carried item",2) || changed;
 }
 static const char *trailerRows[]={"0x5d1bfa76"};
 static bool syncTrailer(char data[][512]) {
@@ -353,6 +384,7 @@ static void loadprofile(void) {
       }
     }
     if (missingFocus) { syncFocus(nextRows); migrate=true; }
+    migrate |= syncInteract(nextRows);
     migrate |= syncTrailer(nextRows);
     if (migrate) {
       if (commit(nextRows)) {
@@ -503,6 +535,7 @@ static bool writeProfile(const char *dest, char next[][512]) {
     unlink(tmp);
   return ok;
 }
+static void saveBindings(char next[][512]);
 static void applyBindings(char next[][512]);
 enum operation { REPLACE, REMOVE, RESET, CLEAR };
 static void changeBinding(enum operation op, const char *k) {
@@ -630,9 +663,38 @@ static void changeBinding(enum operation op, const char *k) {
     }
   applyBindings(next);
 }
-static bool validBindings(char next[][512]) {
+// Count F2 groups, not the underlying game actions in each group.
+enum { SHARE_LIMIT=5 };
+static struct {
+  char key[32];
+  int groups;
+  bool vehicle;
+} bindingWarning;
+static int keyUsers(const char *key) {
+  int n=0;
+  for(int i=1;i<=count;i++) n+=uses(i,key);
+  return n;
+}
+static int actionGroup(const char *id) {
+  for(int r=0;r<savedRows;r++) if(isid(rows[r],id)) return owner[r];
+  return 0;
+}
+static void checkSharing(int enter,int drop,const char *added) {
+  int n=keyUsers(added);
+  bool pair=enter && drop && uses(enter,added) && uses(drop,added);
+  if(!pair && n<SHARE_LIMIT) return;
+  if(bindingWarning.vehicle || (!pair && n<=bindingWarning.groups)) return;
+  snprintf(bindingWarning.key,sizeof bindingWarning.key,"%s",added);
+  bindingWarning.groups=n;
+  bindingWarning.vehicle=pair;
+}
+static bool validBindings(char next[][512],bool warn) {
   // Validate the resulting profile including resets before replacing the file.
-  static char prior[800][512];
+  static char prior[800][512], oldKeys[800][16][32];
+  memset(&bindingWarning,0,sizeof bindingWarning);
+  memcpy(oldKeys,keys,sizeof keys);
+  int oldCounts[800];
+  memcpy(oldCounts,keyCount,sizeof oldCounts);
   memcpy(prior, rows, sizeof rows);
   memcpy(rows, next, sizeof rows);
   refresh();
@@ -655,6 +717,14 @@ static bool validBindings(char next[][512]) {
   if (equip && cycle)
     for (int j = 0; j < keyCount[equip]; j++)
       clash |= uses(cycle, keys[equip][j]);
+  if(warn && !clash && !conflict) {
+    int enter=actionGroup("INPUT_ENTER"), drop=actionGroup("INPUT_DROP");
+    for(int i=1;i<=count;i++) for(int j=0;j<keyCount[i];j++) {
+      bool added=true;
+      for(int a=0;a<oldCounts[i];a++) if(!strcmp(oldKeys[i][a],keys[i][j])) added=false;
+      if(added) checkSharing(enter,drop,keys[i][j]);
+    }
+  }
   memcpy(rows, prior, sizeof rows);
   refresh();
   if (clash) {
@@ -696,9 +766,14 @@ static void syncFocus(char next[][512]) {
 }
 static void applyBindings(char next[][512]) {
   syncFocus(next);
-  if (!validBindings(next))
+  syncInteract(next);
+  if (!validBindings(next,true))
     return;
   syncTrailer(next);
+  if(bindingWarning.groups) return; // nextRows remains staged until confirmation.
+  saveBindings(next);
+}
+static void saveBindings(char next[][512]) {
   if (!commit(next)) {
     strcpy(info, "Profile changed or unavailable. Restart before editing.");
     return;
@@ -805,7 +880,17 @@ static int heldSymbol(void) {
     return 0;
   return minus ? 0xbd : 0xbb;
 }
+static void answerWarning(bool accept) {
+  memset(&bindingWarning,0,sizeof bindingWarning);
+  if(accept) saveBindings(nextRows);
+  else strcpy(info,"Binding change canceled.");
+}
+static int warningX(void) { return tab ? 20 : 466; }
 static void panelkey(int k) {
+  if(bindingWarning.groups) {
+    if(k==27 || k==13) answerWarning(k==13);
+    return;
+  }
   if (edit && (k == 18 || k == 164 || k == 165) && heldSymbol())
     return;
 
@@ -1185,6 +1270,17 @@ static void settingsClick(void) {
     gymMode = px >= 300 ? 0 : 2;
 }
 static void pointer(int x, int y, unsigned edge, int wheel) {
+  if(bindingWarning.groups) {
+    drag=0;
+    px=clamp(px+x,tab ? 599 : 1491);
+    py=clamp(py+y,799);
+    int l=warningX();
+    if(edge&1) {
+      if(over(l+24,470,238,44)) answerWarning(false);
+      else if(over(l+274,470,262,44)) answerWarning(true);
+    }
+    return;
+  }
   if (!(previous & 1))
     drag = 0;
   if (drag == 1) {
@@ -1746,9 +1842,9 @@ static void drawPanel(uintptr_t u, Surface *o) {
   box(o, 0, 0, width, 800, 0x372450, .93);
   box(o, 0, 0, width, 58, INK, .75);
 #ifdef NI_DEBUG
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.2  /  TEST BUILD 15 / INPUT AUDIT", WHITE, 21);
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.3 TEST BUILD 20 R2  /  INPUT AUDIT", WHITE, 21);
 #else
-  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.2", WHITE, 21);
+  LEFT(24, 0, width - 100, 58, "NATIVE INPUT 2.6.3", WHITE, 21);
 #endif
   MID(width - 58, 0, 58, 58, "×", WHITE, 32);
   const char *tabs[] = {"KEY BINDINGS", "MOUSE / CAMERA", "STEERING",
@@ -1763,6 +1859,28 @@ static void drawPanel(uintptr_t u, Surface *o) {
     bindings(o);
   else
     options(o);
+  if(bindingWarning.groups) {
+    int l=warningX();
+    char title[110];
+    snprintf(title,sizeof title,"%s would control %d actions",bindingWarning.key,bindingWarning.groups);
+    box(o,0,0,width,800,0x100b1c,.78);
+    box(o,l,262,560,276,INK,1);
+    box(o,l,262,560,4,0xffbf73,1);
+    LEFT(l+24,280,512,26,"SHARED KEY WARNING",0xffbf73,16);
+    LEFT(l+24,310,512,34,title,WHITE,21);
+    if(bindingWarning.vehicle) {
+      LEFT(l+24,352,512,26,"Enter Vehicle and Drop Carried Item share this key.",WHITE,17);
+      LEFT(l+24,378,512,26,"You may smash a window instead of opening the car.",WHITE,17);
+    } else {
+      LEFT(l+24,352,512,26,"Too many actions on one key can cause missed inputs",WHITE,17);
+      LEFT(l+24,378,512,26,"or trigger the wrong action.",WHITE,17);
+    }
+    LEFT(l+24,414,512,28,"Use separate keys for actions you need at the same time.",LILAC,16);
+    box(o,l+24,470,238,44,0x533d70,1);
+    box(o,l+274,470,262,44,MINT,1);
+    MID(l+24,470,238,44,"Cancel  (Esc)",WHITE,17);
+    MID(l+274,470,262,44,"Assign anyway  (Enter)",INK,17);
+  }
   box(o, px - 5, py - 5, 11, 11, INK, 1);
   box(o, px - 3, py - 3, 7, 7, MINT, 1);
   pthread_mutex_unlock(&lock);

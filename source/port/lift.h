@@ -3,6 +3,7 @@
 extern float lift_force(bool grip, int dy, int reach);
 static atomic_uint gymDepth;
 static atomic_int gymMode, travel = 120, liftY, liftMeter;
+static atomic_bool pinCandidate;
 static atomic_bool gymActive, grip, push, effort, readError;
 static double linger, scanIn;
 static bool hadGrip, hadPush;

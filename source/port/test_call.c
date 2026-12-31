@@ -27,16 +27,16 @@ static bool readPhone(uintptr_t addr, uint8_t *out, size_t len) {
   memcpy(out, &value, len);
   return true;
 }
-static uint32_t prompts[2][22];
+static uint32_t prompts[3][22];
 static bool readDoor(uintptr_t addr, uint8_t *out, size_t len) {
   uint64_t value;
   switch (addr) {
   case 1 + 0x7bc5dd8: value = 0x1000; break;
   case 0x1000: value = 0x2000; break;
   case 0x1008: value = 0x58; break;
-  case 0x100c: value = 2; break;
-  case 0x2000: case 0x2058:
-    memcpy(out, prompts[addr == 0x2058], len);
+  case 0x100c: value = 3; break;
+  case 0x2000: case 0x2058: case 0x20b0:
+    memcpy(out, prompts[(addr-0x2000)/0x58], len);
     return true;
   default: return false;
   }
@@ -140,6 +140,19 @@ static bool aimEvent(unsigned source,unsigned kind,float value) {
   aimEdges++;
   return true;
 }
+static unsigned guardCalls,hornGuards;
+static bool pressingHorn(uint8_t k) { return k=='G'; }
+static bool guardNative(uint64_t id,const uint64_t *args,size_t n,uint64_t *out,size_t size) {
+  assert(id==0xF863094301664992ULL && n==3 && !args[0] && args[2]==1);
+  if (mapContext & (1u<<VEHACCEL)) {
+    assert(args[1]==action_id("INPUT_VEH_HORN"));
+    hornGuards++;
+    return true;
+  }
+  assert(args[1]==action_id(guardCalls%2 ? "INPUT_TOGGLE_WEAPON_SCOPE" : "INPUT_ACCURATE_AIM"));
+  guardCalls++;
+  return true;
+}
 static bool actionNative(uint64_t id,const uint64_t *args,size_t n,uint64_t *out,size_t size) {
   assert(id==0x045C4FA1175DA798ULL && n==3 && sentCount<4);
   sentIds[sentCount++]=args[1];
@@ -202,15 +215,53 @@ int main(void) {
   api.memory.read=NULL;
   binds[FOCUSKEY][20]=false;
   api.memory.read=readPhone;
+  api.natives.invoke=guardNative;
+  focusPending=true;
+  focusTick(300,false,chord);
+  focusTick(330,false,chord);
+  focusTick(370,false,chord);
+  focusTick(390,false,chord);
+  assert(hornGuards==3);
+  binds[HORNKEY]['G']=true;
+  api.input.is_key_down=pressingHorn;
+  assert(!focusGuard() && hornGuards==3);
+  api.input.is_key_down=NULL;
+  binds[HORNKEY]['G']=false;
+  assert(!guardCalls && !focusMask);
+  binds[FOCUSKEY][126]=true;
+  int startPresses=presses;
+  for (int i=0;i<2;i++) {
+    long now=500+i*200;
+    assert(mouseShortcut(126,true));
+    focusTick(now,false,chord);
+    for(int j=1;j<=12;j++) {
+      assert(vehicleFocusHeld(4));
+      focusTick(now+j*10,false,chord);
+    }
+    assert(mouseShortcut(126,false) && !vehicleFocusHeld(4));
+    focusTick(now+140,false,chord);
+    assert(!focusPending && !focusMask && presses==startPresses+i+1);
+    assert(!mouseCaptured[126] && !shortcutHeld[126]);
+  }
+  binds[FOCUSKEY][126]=false;
+  mapContext=0x13ca01f9;
+  scopeHeld=20;
+  assert(!focusGuard() && !guardCalls);
+  scopeHeld=0;
   for(unsigned k=124;k<=130;k++){
     binds[FOCUSKEY][k]=true;
     assert(mouseShortcut(k,true) && focusPending);
     focusTick(1000+k*100,false,chord);
     assert(focusMask==3 && mouseShortcut(k,false));
+    focusTick(1030+k*100,false,chord);
     focusTick(1070+k*100,false,chord);
+    focusTick(1080+k*100,false,chord);
+    assert(guardCalls==6*(k-123));
     assert(!focusMask && !focusPending);
     binds[FOCUSKEY][k]=false;
   }
+  api.natives.invoke=NULL;
+  mapContext=0x1e420821;
   api.memory.read=NULL;
   api.title_base = 1;
   api.title_image_size = 0xab7b118;
@@ -264,7 +315,16 @@ int main(void) {
     unsigned k=(unsigned[]){37,39,13}[i];
     assert(phoneKey(k,true) && click==k);
     click=0;
-    assert(phoneKey(k,false) && !click);
+    if(k==13) {
+      assert(!adjustOwner);
+    } else {
+      long due=adjustDue;
+      adjustRepeat(due-1); assert(!click);
+      adjustRepeat(due); assert(click==k);
+      click=0; adjustRepeat(due+104); assert(!click);
+      adjustRepeat(due+105); assert(click==k); click=0;
+    }
+    assert(phoneKey(k,false) && !click && !adjustOwner);
   }
   prompts[0][2]=0x156f7119;
   assert(phoneKey(39,true) && !click && phoneKey(39,false));
@@ -418,6 +478,51 @@ int main(void) {
   prompts[0][14]=0;
   contextualTick();
   assert(gameplayKey('H',false,0) && !gameplayKey('H',true,0));
+  prompts[0][0]=4; prompts[0][2]=0x76a273f9; prompts[0][14]=2;
+  mapContext=0x1e420821;
+  galleryPadTick(true,cameraEvent);
+  assert(vehicleGalleryCap==129 && !cameraButton);
+  expectIcon("rico:input_icons::Main_Button_1004","input_icons.Main_Button_829");
+  expectIcon("rico:input_icons::Main_Button_1100","rico:input_icons::Main_Button_1100");
+  primary[GALLERYKEY]='J';
+  galleryPadTick(true,cameraEvent);
+  expectIcon("rico:hud.input_icons::Main_Button_1004","hud.input_icons.Main_Button_831");
+  primary[GALLERYKEY]='H';
+  mapContext=0x13ca01f9;
+  galleryPadTick(true,cameraEvent);
+  assert(!vehicleGalleryCap);
+  assert(gameplayKey('H',true,0) && galleryPadPending);
+  assert(gameplayKey('H',false,0));
+  galleryPadTick(true,cameraEvent);
+  assert(cameraButton==0x3000);
+  galleryPadTick(false,cameraEvent);
+  assert(!cameraButton);
+  prompts[0][14]=0;
+  assert(!gameplayKey('H',true,0));
+  // H opens directly to Next Image / Back. No Select or Zoom prompt.
+  assert(galleryDeadline);
+  phone=phoneContext=true; mapContext=0;
+  binds[GALLERYZOOM][124]=binds[PHONELEFT][37]=binds[PHONERIGHT][39]=true;
+  prompts[0][0]=103; prompts[0][2]=0x308588e6; prompts[0][14]=2;
+  photoTick(100,true,cameraEvent);
+  assert(galleryDirect && !photoKey(124,true));
+  for(unsigned k=37;k<=39;k+=2) {
+    assert(key(0,k,true,0,0) && key(0,k,false,0,0));
+    photoTick(k*10,true,cameraEvent);
+    assert(cameraButton==(k==37?0x3003:0x3001));
+    photoTick(k*10+60,true,cameraEvent);
+    assert(!cameraButton);
+  }
+  prompts[0][0]=101; prompts[0][2]=0x43dbf61f;
+  photoTick(500,true,cameraEvent);
+  assert(!galleryDirect && !photoKey(37,true));
+  prompts[0][0]=103; prompts[0][2]=0x308588e6;
+  photoTick(510,true,cameraEvent);
+  assert(!galleryDirect);
+  galleryRequest(520);
+  galleryViewTick(3521,true);
+  assert(!galleryDirect);
+  prompts[0][14]=0;
   // Replay the transition from phone Select to the captured photo screen.
   sentCount=0;
   mapContext=0;
@@ -574,6 +679,23 @@ int main(void) {
   expectIcon("rico:input_icons::Main_Button_1116","input_icons.Main_Button_810");
   localsCap=112;
   expectIcon("rico:input_icons::Main_Button_816","input_icons.Main_Button_812");
+  localsCap=0; seatedPhoneIcon=true;
+  expectIcon("rico:input_icons::Main_Button_1116","input_icons.Main_Button_820");
+  seatedPhoneIcon=false;
+  const char *wheelArt="rico:input_icons::Main_Button_1120";
+  expectIcon(wheelArt,wheelArt);
+  const char *padUp="rico:input_icons::Main_Button_1004";
+  expectIcon(padUp,padUp);
+  tvTrigger=true;
+  expectIcon(padUp,"input_icons.Main_Button_816");
+  expectIcon("rico:hud.input_icons::Main_Button_1004","hud.input_icons.Main_Button_816");
+  expectIcon("rico:hud.input_icons::Main_Button_1120","hud.input_icons.Main_Button_816");
+  expectIcon("rico:input_icons::Main_Button_1005","rico:input_icons::Main_Button_1005");
+  expectIcon(wheelArt,"input_icons.Main_Button_816");
+  expectIcon("rico:input_icons::Main_Button_820","input_icons.Main_Button_816");
+  expectIcon("rico:input_icons::Main_Button_1117","rico:input_icons::Main_Button_1117");
+  tvTrigger=false;
+  expectIcon(wheelArt,wheelArt);
   localsCap=0;
   expectIcon(clickIcon,"input_icons.Main_Button_828");
   expectIcon("rico:input_icons::Main_Button_1037","input_icons.Main_Button_828");
@@ -647,6 +769,103 @@ int main(void) {
   api.input_ext.inject_key = shopInject;
   primary[FORWARD]='W'; primary[BACK]='S';
   primary[LEFTKEY]='A'; binds[MENULEFTKEY][37]=true;
+  uint32_t savedTV[3][22];
+  memcpy(savedTV,prompts,sizeof prompts);
+  mapContext=0x13ca01f9;
+  for(int i=0;i<3;i++) {
+    prompts[i][0]=(unsigned[]){143,127,103}[i];
+    prompts[i][2]=0x76a273f9; prompts[i][4]=0;
+    prompts[i][14]=2; prompts[i][19]=1;
+  }
+  assert(!seatedPhonePrompt());
+  prompts[0][0]=116; prompts[2][0]=100;
+  assert(seatedPhonePrompt() && !tvControls(mapContext));
+  prompts[0][0]=143; prompts[2][0]=103;
+  assert(tvWheel(previous,1) && tvWheel(previous,-1));
+  __typeof__(api.natives.invoke) savedInvoke=api.natives.invoke;
+  api.natives.invoke=actionNative;
+  assert(tvPulse(10,true,true) && !tvPulse(309,false,true));
+  assert(tvPulse(310,false,true) && !tvPulse(414,false,true));
+  assert(tvPulse(415,false,true) && !tvPulse(520,false,false));
+  for(int mode=0;mode<2;mode++) {
+    mapContext=mode?0xa0020:0x13ca01f9;
+    for(unsigned k=37;k<=40;k++) {
+      bool isolate=k==40 && !mode;
+      sentCount=0;
+      assert(gameplayKey(k,true,0)==isolate);
+      assert(gameplayKey(k,true,1)==isolate);
+      assert(gameplayKey(k,false,0)==isolate);
+      tvTick(true,aimEvent); tvTick(true,aimEvent);
+      assert(sentCount==isolate && !tvDownHeld);
+      if(isolate) assert(sentIds[0]==action_id("INPUT_GAME_MENU_DOWN"));
+    }
+  }
+  mapContext=0x13ca01f9;
+  api.natives.invoke=savedInvoke; sentCount=0;
+  primary[INTERACTKEY]='E'; prompts[1][0]=126;
+  assert(tvControls(mapContext));
+  prompts[1][0]=110; aimEdges=0;
+  assert(tvMouse(0,2)); tvTick(true,aimEvent);
+  prompts[1][0]=126;
+  assert(tvMouse(2,2)); tvTick(true,aimEvent);
+  assert(aimEdges==1 && tvPad);
+  prompts[2][14]=0;
+  assert(tvControls(mapContext) && !gameplayKey(39,true,0));
+  mapContext=0xa0020;
+  tvTick(true,aimEvent);
+  assert(tvPad && tvTrigger && aimEdges==1);
+  mapContext=0x13ca01f9;
+  assert(tvMouse(2,0)); tvTick(true,aimEvent);
+  assert(aimEdges==2 && !tvPad && !tvMouse(0,2));
+  prompts[1][0]=127; primary[INTERACTKEY]='F';
+  prompts[2][14]=0;
+  assert(!tvControls(mapContext) && !tvWheel(previous,1));
+  assert(gameplayKey(38,true,0) && gameplayKey(38,false,0));
+  memcpy(prompts,savedTV,sizeof prompts);
+  mapContext = 0xa0020;
+  assert(tvWheel(previous,1) && tvWheel(previous,-1) && !tvWheel(previous,0));
+  assert(tvMenu(mapContext) && !shopMenu(mapContext));
+  mapContext = 0xa0820;
+  mapContext=0x13ca01f9;
+  memset(prompts,0,sizeof prompts);
+  primary[CARDOORKEY]='F'; binds[CARDOORKEY]['F']=true;
+  primary[BAGDROPKEY]='R'; binds[BAGDROPKEY]['R']=true;
+  prompts[0][0]=139; prompts[0][2]=0xa9f2f468;
+  prompts[0][14]=2; prompts[0][19]=1;
+  api.natives.invoke=actionNative; sentCount=0;
+  assert(gameplayKey('F',true,0) && gameplayKey('F',false,0));
+  bagDoorTick(true); bagDoorTick(true);
+  assert(sentCount==1 && sentIds[0]==action_id("INPUT_ENTER"));
+  assert(!gameplayKey('R',true,0));
+  prompts[1][0]=127; prompts[1][2]=0x76a273f9;
+  prompts[1][14]=2; prompts[1][19]=1;
+  assert(!gameplayKey('F',true,0));
+  prompts[0][14]=0; prompts[1][14]=0;
+  assert(!gameplayKey('F',true,0));
+  mapContext=0xa0820; api.natives.invoke=savedInvoke; sentCount=0;
+  // Captured Remove from Trunk and Exit. Suppress the entire R press,
+  // even if the menu closes before release. F stays on the host path.
+  memset(prompts,0,sizeof prompts);
+  prompts[0][0]=127; prompts[0][2]=0xfbd7b3e6;
+  prompts[1][0]=103; prompts[1][2]=0x9304938d;
+  for(int i=0;i<2;i++) {prompts[i][14]=2; prompts[i][19]=1;}
+  binds[SQUAREHOME]['R']=true;
+  primary[MENUOPTIONKEY]='F'; binds[MENUOPTIONKEY]['F']=true;
+  assert(!key(0,'F',true,0,0) && !key(0,'F',false,0,0));
+  assert(key(0,'R',true,0,0) && key(0,'R',true,1,0));
+  mapContext=0x13ca01f9;
+  assert(key(0,'R',false,0,0) && !suppressedKey['R']);
+  assert(!key(0,'R',true,0,0) && !key(0,'R',false,0,0));
+  mapContext=0xa0820;
+  prompts[1][14]=0;
+  assert(!key(0,'R',true,0,0) && !key(0,'R',false,0,0));
+  prompts[1][14]=2;
+  binds[MENUOPTIONKEY]['R']=true;
+  assert(!key(0,'R',true,0,0) && !key(0,'R',false,0,0));
+  binds[MENUOPTIONKEY]['R']=false;
+  memcpy(prompts,savedTV,sizeof prompts);
+  puts("Trunk Square fallback, F, release, reload and explicit R binding passed");
+  assert(!tvMenu(mapContext) && !tvWheel(previous,1) && !tvWheel(previous,-1));
   assert(gameplayKey(37,true,0) && direction=='A' && !signalPending);
   assert(gameplayKey(37,false,0) && !direction);
   assert(gameplayKey(38,true,0) && direction=='W');

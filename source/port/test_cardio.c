@@ -37,6 +37,9 @@ int main(void) {
     assert(!cardioTap(true, .016) && dialLevel == 0);
   }
   workoutScreen = true;
+  pinCandidate=true;
+  assert(!gymPicture(icon,strlen(icon)) && !meterVisible());
+  pinCandidate=false;
   assert(gymPicture(icon, strlen(icon)) && meterVisible());
   uint8_t ring[256];
   for (int i = 0; i < 64; i++) {
